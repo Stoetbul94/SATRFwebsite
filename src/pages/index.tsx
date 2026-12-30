@@ -181,7 +181,7 @@ export default function Home({ initialStats, initialEvents }: HomeProps) {
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-gray-500">{event.type}</span>
                     <Link
-                      href={`/events/register/${event.id}`}
+                      href={`/events/${event.id}#entries`}
                       className="text-satrf-lightBlue hover:text-satrf-navy font-medium text-sm flex items-center"
                     >
                       Register
