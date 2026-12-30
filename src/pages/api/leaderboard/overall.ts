@@ -113,7 +113,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       groups.set(key, list);
     }
 
-    const rows: RankRow[] = Array.from(groups.values()).map((list) => {
+    const unsortedRows: RankRow[] = Array.from(groups.values()).map((list) => {
       const useRankingValue = isFClassDiscipline(discipline as Discipline);
       const totals = list.map((s) =>
         useRankingValue ? rankingValueForScore(s) : s.decimalTotal,
@@ -140,7 +140,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       };
     });
 
-    sortRankRowsForDiscipline(rows, discipline as Discipline);
+    const rows = sortRankRowsForDiscipline(unsortedRows, discipline as Discipline);
 
     const userIdSet = new Set(
       rows.map((r) => r.userId).filter((id): id is string => Boolean(id))
