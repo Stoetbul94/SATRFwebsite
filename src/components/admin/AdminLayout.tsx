@@ -17,6 +17,7 @@ import {
   FiCalendar,
   FiUsers,
   FiFileText,
+  FiMail,
   FiUpload,
   FiLogOut,
   FiTrendingUp,
@@ -56,6 +57,7 @@ const adminNavItems: {
   { href: '/admin/scores', label: 'Scores', icon: FiTarget },
   { href: '/admin/scores/import', label: 'Import Scores', icon: FiUpload },
   { href: '/admin/rankings', label: 'Rankings', icon: FiTrendingUp },
+  { href: '/admin/messages', label: 'Messages', icon: FiMail },
   { href: '/admin/audit', label: 'Audit Log', icon: FiFileText },
   {
     href: '/admin/firing-line',

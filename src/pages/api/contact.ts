@@ -1,92 +1,46 @@
-import { NextApiRequest, NextApiResponse } from 'next';
-import * as Sentry from '@sentry/nextjs';
-import { getLegacyBackendOrigin } from '@/lib/legacyApiBase';
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { getAdminDb } from '@/lib/firebaseAdmin';
+import { CONTACT_MESSAGES_COLLECTION, contactMessageSchema } from '@/lib/contactMessages';
+import { checkToolboxRateLimit, getClientIp } from '@/lib/toolbox/rateLimit';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
+/**
+ * POST /api/contact: saves a public contact message for admins,
+ * who read it at /admin/messages.
+ */
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ 
-      success: false, 
-      message: 'Method not allowed' 
+    return res.status(405).json({ success: false, message: 'Method not allowed' });
+  }
+
+  const parsed = contactMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please check the form and try again.',
     });
   }
 
   try {
-    const { name, email, subject, category, priority, message, userAgent, pageUrl } = req.body;
-
-    // Validate required fields
-    if (!name || !email || !subject || !message) {
-      return res.status(400).json({
+    const rate = await checkToolboxRateLimit(`contact_${getClientIp(req)}`);
+    if (!rate.allowed) {
+      return res.status(429).json({
         success: false,
-        message: 'Missing required fields'
+        message: 'Too many messages. Please try again later.',
       });
     }
 
-    // Forward to backend API
-    const backendUrl = getLegacyBackendOrigin();
-    if (!backendUrl) {
-      return res.status(503).json({
-        success: false,
-        message: 'Contact service is not configured',
-      });
-    }
-    const response = await fetch(`${backendUrl}/api/v1/contact`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name,
-        email,
-        subject,
-        category: category || 'general',
-        priority: priority || 'medium',
-        message,
-        userAgent,
-        pageUrl,
-      }),
+    await getAdminDb().collection(CONTACT_MESSAGES_COLLECTION).add({
+      ...parsed.data,
+      status: 'new',
+      createdAt: new Date().toISOString(),
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || 'Backend API error');
-    }
-
-    // Capture successful submission in Sentry
-    Sentry.addBreadcrumb({
-      category: 'contact_form',
-      message: 'Contact form submitted successfully via API route',
-      level: 'info',
-      data: {
-        category,
-        priority,
-        subject,
-      },
-    });
-
-    return res.status(200).json(data);
-
+    return res.status(201).json({ success: true, message: 'Message received' });
   } catch (error) {
     console.error('Contact API error:', error);
-
-    // Capture error in Sentry
-    Sentry.captureException(error, {
-      tags: {
-        component: 'contact_api',
-        action: 'submit',
-      },
-      extra: {
-        requestBody: req.body,
-        userAgent: req.headers['user-agent'],
-      },
-    });
-
     return res.status(500).json({
       success: false,
       message: 'Failed to submit contact form. Please try again.',
     });
   }
-} 
+}

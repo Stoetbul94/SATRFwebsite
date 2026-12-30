@@ -99,7 +99,6 @@ const ContactForm: React.FC<ContactFormProps> = ({ onSuccess, showTitle = true }
           data: {
             category: data.category,
             priority: data.priority,
-            subject: data.subject,
           },
         });
 
@@ -116,9 +115,6 @@ const ContactForm: React.FC<ContactFormProps> = ({ onSuccess, showTitle = true }
         tags: {
           component: 'ContactForm',
           action: 'submit',
-        },
-        extra: {
-          formData: data,
         },
       });
 
