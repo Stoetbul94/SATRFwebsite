@@ -38,6 +38,14 @@ describe('event calendar links', () => {
 });
 
 describe('event hub transform', () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-08-22T10:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('maps serialized event fields without inventing optional rows', () => {
     const hub = transformApiEventToHub({
       id: 'evt1',
