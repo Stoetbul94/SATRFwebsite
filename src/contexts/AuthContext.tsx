@@ -177,6 +177,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             membershipType: 'senior',
             club: String(stored.club ?? 'SATRF'),
             role: 'admin',
+            isAthlete: stored.isAthlete === true,
             status: 'active',
             isActive: true,
             emailConfirmed: true,

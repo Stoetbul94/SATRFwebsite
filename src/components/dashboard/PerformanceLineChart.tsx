@@ -181,6 +181,7 @@ export default function PerformanceLineChart({
             name={line.name}
             stroke={line.color}
             strokeWidth={2}
+            isAnimationActive={false}
             dot={(props) => {
               const { cx, cy, payload } = props;
               const value = payload?.[line.dataKey];
