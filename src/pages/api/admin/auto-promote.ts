@@ -24,7 +24,7 @@ export default async function handler(
     const { isAdmin, userId, email } = await verifyAdminFromToken(token);
     
     // Check if email is whitelisted (even if not admin yet)
-    if (!email || !isEmailAdmin(email)) {
+    if (!email || !isAdmin || !isEmailAdmin(email)) {
       return res.status(403).json({ 
         error: 'Forbidden: Your email is not in the admin whitelist' 
       });
