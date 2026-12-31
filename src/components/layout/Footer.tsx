@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -16,6 +17,10 @@ import SocialLinks from '@/components/layout/SocialLinks';
 import InstallAppAction from '@/components/pwa/InstallAppAction';
 
 export default function Footer() {
+  // Saved pages can be from last year, so the year is filled in by the browser.
+  const [year, setYear] = useState<number | null>(null);
+  useEffect(() => setYear(new Date().getFullYear()), []);
+
   const linkColor = 'whiteAlpha.700';
   const textColor = 'white';
 
@@ -91,7 +96,7 @@ export default function Footer() {
         <Box borderTop="1px" borderColor="whiteAlpha.200" mt={8} pt={8}>
           <Flex direction={{ base: 'column', md: 'row' }} justify="space-between" align="center">
             <Text color={linkColor} fontSize="sm">
-              © {new Date().getFullYear()} South African Target Rifle Federation. All rights reserved.
+              © {year} South African Target Rifle Federation. All rights reserved.
             </Text>
             <HStack spacing={4} mt={{ base: 4, md: 0 }}>
               <Link href="/privacy">

@@ -1,6 +1,7 @@
 import { GetStaticProps } from 'next';
 import Head from 'next/head';
 import Layout from '@/components/layout/Layout';
+import NewYearGreeting from '@/components/home/NewYearGreeting';
 import HomeHero from '@/components/home/HomeHero';
 import HomeMatches from '@/components/home/HomeMatches';
 import HomeStandings from '@/components/home/HomeStandings';
@@ -9,11 +10,14 @@ import HomeNews from '@/components/home/HomeNews';
 import HomeFaqSection from '@/components/home/HomeFaqSection';
 import HomeClosing from '@/components/home/HomeClosing';
 import type { HomeContent } from '@/lib/homeContent';
+import { showNewYear } from '@/lib/newYear';
 import { absoluteUrl } from '@/lib/siteUrl';
 import { buildSportsOrganizationJsonLd } from '@/lib/organizationJsonLd';
 import { fetchHomeContentServer } from '@/lib/server/homepageData';
 
-export default function Home({ bestSeries, upcoming, latestResults, rankings, news }: HomeContent) {
+type HomeProps = HomeContent & { newYear: boolean };
+
+export default function Home({ bestSeries, upcoming, latestResults, rankings, news, newYear }: HomeProps) {
   return (
     <Layout>
       <Head>
@@ -41,6 +45,7 @@ export default function Home({ bestSeries, upcoming, latestResults, rankings, ne
           }}
         />
       </Head>
+      {newYear && <NewYearGreeting />}
       <HomeHero bestSeries={bestSeries} />
       <HomeMatches upcoming={upcoming} />
       <HomeStandings latestResults={latestResults} rankings={rankings} />
@@ -52,7 +57,10 @@ export default function Home({ bestSeries, upcoming, latestResults, rankings, ne
   );
 }
 
-export const getStaticProps: GetStaticProps<HomeContent> = async () => ({
-  props: JSON.parse(JSON.stringify(await fetchHomeContentServer())) as HomeContent,
+export const getStaticProps: GetStaticProps<HomeProps> = async () => ({
+  props: {
+    ...(JSON.parse(JSON.stringify(await fetchHomeContentServer())) as HomeContent),
+    newYear: showNewYear(),
+  },
   revalidate: 60,
 });
