@@ -14,7 +14,7 @@ export default function HomeHero() {
           className="object-cover object-[60%_35%]"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[#06231A] via-[#06231A]/10 to-transparent lg:bg-gradient-to-r lg:via-[#06231A]/20"
+          className="absolute -inset-px bg-gradient-to-t from-[#06231A] via-[#06231A]/10 to-transparent lg:bg-gradient-to-r lg:via-[#06231A]/20"
           aria-hidden
         />
       </div>
