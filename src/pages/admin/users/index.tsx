@@ -47,6 +47,7 @@ import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
 import AdminIconActions from '@/components/admin/AdminIconActions';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useConfirm } from '@/components/admin/useConfirm';
+import LinkResultsDialog, { fetchLinkPreview, type LinkPreview } from '@/components/admin/LinkResultsDialog';
 import MemberLinkedScoresTable from '@/components/admin/MemberLinkedScoresTable';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useAuth, useProtectedRoute } from '@/contexts/AuthContext';
@@ -54,39 +55,6 @@ import { auth } from '@/lib/firebase';
 import { UserProfile } from '@/lib/auth';
 import { formatIsoDate } from '@/lib/firestoreSerialize';
 import type { LinkedScorePreview } from '@/lib/memberLink';
-
-interface LinkHistoryPreview {
-  memberId: string;
-  memberName: string;
-  scoreCount: number;
-  registrationCount: number;
-  scores: Array<{
-    id: string;
-    shooterName: string;
-    club: string;
-    eventName: string;
-    date: string;
-    discipline: string;
-    clubMismatch?: boolean;
-  }>;
-  registrations: Array<{
-    id: string;
-    eventTitle: string;
-    name: string;
-    email: string;
-    createdAt: string;
-  }>;
-  linkedScoreCount: number;
-  linkedRegistrationCount: number;
-  linkedScores: LinkedScorePreview[];
-  linkedRegistrations: Array<{
-    id: string;
-    eventTitle: string;
-    name: string;
-    email: string;
-    createdAt: string;
-  }>;
-}
 
 interface LinkedScoresView {
   memberId: string;
@@ -121,11 +89,6 @@ export default function AdminUsers() {
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const {
-    isOpen: isLinkOpen,
-    onOpen: onLinkOpen,
-    onClose: onLinkClose,
-  } = useDisclosure();
-  const {
     isOpen: isScoresOpen,
     onOpen: onScoresOpen,
     onClose: onScoresClose,
@@ -145,10 +108,7 @@ export default function AdminUsers() {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [newRole, setNewRole] = useState<'user' | 'admin' | 'event_scorer'>('user');
   const [newIsAthlete, setNewIsAthlete] = useState(false);
-  const [linkUser, setLinkUser] = useState<UserProfile | null>(null);
-  const [linkPreview, setLinkPreview] = useState<LinkHistoryPreview | null>(null);
-  const [linkLoading, setLinkLoading] = useState(false);
-  const [linkApplying, setLinkApplying] = useState(false);
+  const [linkResults, setLinkResults] = useState<{ preview: LinkPreview; justApproved: boolean } | null>(null);
   const [scoresUser, setScoresUser] = useState<UserProfile | null>(null);
   const [linkedScoresView, setLinkedScoresView] = useState<LinkedScoresView | null>(null);
   const [scoresViewLoading, setScoresViewLoading] = useState(false);
@@ -242,6 +202,7 @@ export default function AdminUsers() {
       const label = status === 'active' ? 'approved' : status;
       toast({ title: 'Done', description: `${user.firstName} ${user.lastName} ${label}`, status: 'success', duration: 3000 });
       fetchUsers();
+      if (status === 'active') await openLinkHistory(user, true);
     } catch (error: any) {
       toast({ title: 'Error', description: error.message || 'Failed to update status', status: 'error', duration: 4000 });
     }
@@ -302,28 +263,22 @@ export default function AdminUsers() {
     }
   };
 
-  const openLinkHistory = async (user: UserProfile) => {
-    setLinkUser(user);
-    setLinkPreview(null);
-    onLinkOpen();
-    setLinkLoading(true);
+  const openLinkHistory = async (user: UserProfile, justApproved = false) => {
     try {
-      const token = await getToken();
-      if (!token) return;
-      const response = await fetch(`/api/admin/users/${user.id}/link-history`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const preview = await fetchLinkPreview(user.id);
+      // After an approval, ask only when there is something to link.
+      if (justApproved && preview.scores.length + preview.registrations.length === 0) return;
+      setLinkResults({ preview, justApproved });
+    } catch (error) {
+      toast({
+        title: 'Earlier results could not be checked',
+        description: justApproved
+          ? `${user.firstName} ${user.lastName} is approved. Use the link button next to their name to try again.`
+          : error instanceof Error ? error.message : 'Please try again.',
+        status: 'warning',
+        duration: 7000,
+        isClosable: true,
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to load link preview');
-      }
-      setLinkPreview(data);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to load link preview';
-      toast({ title: 'Error', description: message, status: 'error', duration: 4000 });
-      onLinkClose();
-    } finally {
-      setLinkLoading(false);
     }
   };
 
@@ -349,37 +304,6 @@ export default function AdminUsers() {
       onScoresClose();
     } finally {
       setScoresViewLoading(false);
-    }
-  };
-
-  const applyLinkHistory = async () => {
-    if (!linkUser) return;
-    setLinkApplying(true);
-    try {
-      const token = await getToken();
-      if (!token) return;
-      const response = await fetch(`/api/admin/users/${linkUser.id}/link-history`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to link historical data');
-      }
-      toast({
-        title: 'Historical data linked',
-        description: data.message || `Linked ${data.scoresLinked} score(s) and ${data.registrationsLinked} registration(s).`,
-        status: 'success',
-        duration: 5000,
-      });
-      onLinkClose();
-      setLinkUser(null);
-      setLinkPreview(null);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to link historical data';
-      toast({ title: 'Error', description: message, status: 'error', duration: 4000 });
-    } finally {
-      setLinkApplying(false);
     }
   };
 
@@ -541,9 +465,9 @@ export default function AdminUsers() {
                                 onClick={() => openLinkedScoresView(user)}
                               />
                             </Tooltip>
-                            <Tooltip label="Link historical scores & registrations">
+                            <Tooltip label="Link earlier results">
                               <IconButton
-                                aria-label="Link history"
+                                aria-label="Link earlier results"
                                 icon={<FiLink />}
                                 size="sm"
                                 colorScheme="teal"
@@ -638,132 +562,6 @@ export default function AdminUsers() {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isLinkOpen} onClose={() => !linkApplying && onLinkClose()} size="lg" scrollBehavior="inside">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Link historical data</ModalHeader>
-          <ModalCloseButton isDisabled={linkApplying} />
-          <ModalBody>
-            {linkLoading ? (
-              <Center py={8}>
-                <Spinner color="satrf.navy" />
-              </Center>
-            ) : (
-              <VStack align="stretch" spacing={4}>
-                <Text>
-                  Attach guest scores and registrations to{' '}
-                  <strong>
-                    {linkUser?.firstName} {linkUser?.lastName}
-                  </strong>
-                  . Scores match by name; registrations match by email.
-                </Text>
-
-                {linkPreview && linkPreview.linkedScoreCount > 0 && (
-                  <Box>
-                    <Text fontWeight="semibold" mb={2} color="teal.600">
-                      Already linked — scores ({linkPreview.linkedScoreCount})
-                    </Text>
-                    <MemberLinkedScoresTable scores={linkPreview.linkedScores} />
-                  </Box>
-                )}
-                {linkPreview && linkPreview.linkedRegistrationCount > 0 && (
-                  <Box>
-                    <Text fontWeight="semibold" mb={2} color="teal.600">
-                      Already linked — registrations ({linkPreview.linkedRegistrationCount})
-                    </Text>
-                    <VStack align="stretch" spacing={1} maxH="120px" overflowY="auto">
-                      {linkPreview.linkedRegistrations.map((reg) => (
-                        <Text key={reg.id} fontSize="sm">
-                          {reg.eventTitle || 'Event'} · {reg.email}
-                        </Text>
-                      ))}
-                    </VStack>
-                  </Box>
-                )}
-
-                {linkPreview &&
-                  linkPreview.scoreCount === 0 &&
-                  linkPreview.registrationCount === 0 &&
-                  linkPreview.linkedScoreCount === 0 &&
-                  linkPreview.linkedRegistrationCount === 0 && (
-                    <Text color="gray.500">No matching unlinked scores or registrations found.</Text>
-                  )}
-
-                {linkPreview &&
-                  linkPreview.scoreCount === 0 &&
-                  linkPreview.registrationCount === 0 &&
-                  (linkPreview.linkedScoreCount > 0 || linkPreview.linkedRegistrationCount > 0) && (
-                    <Text fontSize="sm" color="gray.600">
-                      Nothing new to link.
-                    </Text>
-                  )}
-
-                {linkPreview && linkPreview.scoreCount > 0 && (
-                  <Box>
-                    <Text fontWeight="semibold" mb={2}>
-                      Ready to link — scores ({linkPreview.scoreCount})
-                    </Text>
-                    {linkPreview.scores.some((s) => s.clubMismatch) && (
-                      <Text fontSize="sm" color="orange.600" mb={2}>
-                        {linkPreview.scores.filter((s) => s.clubMismatch).length} score(s) have a
-                        different club than this member — review before linking.
-                      </Text>
-                    )}
-                    <VStack align="stretch" spacing={1} maxH="200px" overflowY="auto">
-                      {linkPreview.scores.map((score) => (
-                        <HStack key={score.id} fontSize="sm" spacing={2} flexWrap="wrap">
-                          <Text>
-                            {score.eventName || 'Event'} · {score.discipline} ·{' '}
-                            {score.date ? new Date(score.date).toLocaleDateString() : '—'}
-                            {score.club ? ` · ${score.club}` : ''}
-                          </Text>
-                          {score.clubMismatch && (
-                            <Badge colorScheme="orange" fontSize="0.65em">
-                              Club differs
-                            </Badge>
-                          )}
-                        </HStack>
-                      ))}
-                    </VStack>
-                  </Box>
-                )}
-                {linkPreview && linkPreview.registrationCount > 0 && (
-                  <Box>
-                    <Text fontWeight="semibold" mb={2}>
-                      Ready to link — registrations ({linkPreview.registrationCount})
-                    </Text>
-                    <VStack align="stretch" spacing={1} maxH="160px" overflowY="auto">
-                      {linkPreview.registrations.map((reg) => (
-                        <Text key={reg.id} fontSize="sm">
-                          {reg.eventTitle || 'Event'} · {reg.email}
-                        </Text>
-                      ))}
-                    </VStack>
-                  </Box>
-                )}
-              </VStack>
-            )}
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onLinkClose} isDisabled={linkApplying}>
-              Cancel
-            </Button>
-            <Button
-              variant="satrf"
-              onClick={applyLinkHistory}
-              isLoading={linkApplying}
-              isDisabled={
-                linkLoading ||
-                !linkPreview ||
-                (linkPreview.scoreCount === 0 && linkPreview.registrationCount === 0)
-              }
-            >
-              Link data
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-
       <Modal isOpen={isScoresOpen} onClose={onScoresClose} size="4xl" scrollBehavior="inside">
         <ModalOverlay />
         <ModalContent maxW="960px">
@@ -841,6 +639,7 @@ export default function AdminUsers() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {linkResults && <LinkResultsDialog {...linkResults} onClose={() => setLinkResults(null)} />}
       {confirmDialog}
     </AdminLayout>
   );

@@ -1,6 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { Timestamp } from 'firebase-admin/firestore';
 import { deriveAgeCategory } from '@/lib/memberFields';
+import { compareNames, type NameMatch } from '@/lib/nameMatch';
 import { formatScoreTotalDisplay } from '@/lib/rankingsDisplay';
 import { normalizeEmail } from '@/lib/registrations';
 import type { Score, ScoreStage } from '@/types/scores';
@@ -205,6 +206,8 @@ export interface LinkableScorePreview {
   eventName: string;
   date: string;
   discipline: string;
+  /** "similar" names need an admin to look at them. */
+  match: NameMatch;
   clubMismatch?: boolean;
 }
 
@@ -264,7 +267,7 @@ export function memberDisplayName(user: { firstName?: string; lastName?: string 
   return `${(user.firstName || '').trim()} ${(user.lastName || '').trim()}`.trim();
 }
 
-export function scoreMatchesMemberProfile(
+export function matchScoreToMember(
   score: {
     shooterName?: string;
     club?: string;
@@ -272,15 +275,9 @@ export function scoreMatchesMemberProfile(
     deleted?: boolean;
   },
   member: { firstName?: string; lastName?: string; club?: string }
-): boolean {
-  if (score.deleted) return false;
-  if (score.userId) return false;
-
-  const memberName = memberDisplayName(member).toLowerCase();
-  const scoreName = (score.shooterName || '').trim().toLowerCase();
-  if (!memberName || memberName !== scoreName) return false;
-
-  return true;
+): NameMatch | null {
+  if (score.deleted || score.userId) return null;
+  return compareNames(score.shooterName || '', memberDisplayName(member));
 }
 
 export function scoreClubDiffersFromMember(
@@ -296,7 +293,8 @@ export function scoreClubDiffersFromMember(
 function toScorePreview(
   id: string,
   data: Record<string, unknown>,
-  member: MemberLinkProfile
+  member: MemberLinkProfile,
+  match: NameMatch
 ): LinkableScorePreview {
   const score = {
     shooterName: String(data.shooterName || ''),
@@ -308,6 +306,7 @@ function toScorePreview(
     eventName: String(data.eventName || ''),
     date: String(data.date || ''),
     discipline: String(data.discipline || ''),
+    match,
     clubMismatch: scoreClubDiffersFromMember(score, member),
   };
 }
@@ -330,15 +329,19 @@ function toRegistrationPreview(id: string, data: Record<string, unknown>): Linka
   };
 }
 
-/** Find guest scores that match a member profile by shooter name. */
+/** Find scores without an account whose name is the same as, or close to, the member's name. */
 export async function findUnlinkedScoresForMember(
   db: Firestore,
   member: MemberLinkProfile
 ): Promise<LinkableScorePreview[]> {
   const snap = await db.collection('scores').where('userId', '==', null).get();
   return snap.docs
-    .filter((doc) => scoreMatchesMemberProfile(doc.data() as Record<string, unknown>, member))
-    .map((doc) => toScorePreview(doc.id, doc.data() as Record<string, unknown>, member));
+    .flatMap((doc) => {
+      const data = doc.data() as Record<string, unknown>;
+      const match = matchScoreToMember(data, member);
+      return match ? [toScorePreview(doc.id, data, member, match)] : [];
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Find scores already linked to a member account. */

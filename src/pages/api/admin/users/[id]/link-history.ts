@@ -14,6 +14,8 @@ import {
 /**
  * GET  /api/admin/users/[id]/link-history — preview linkable scores & registrations
  * POST /api/admin/users/[id]/link-history — apply links to member profile
+ *      Body: { scoreIds?: string[] } the results the admin chose. Without it, only the
+ *      results with exactly the same name are linked, never the similar ones.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const token = req.headers.authorization?.replace('Bearer ', '');
@@ -69,11 +71,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'POST') {
-      const [scores, registrations] = await Promise.all([
+      const chosen: unknown = req.body?.scoreIds;
+      if (chosen !== undefined && !Array.isArray(chosen)) {
+        return res.status(400).json({ error: 'scoreIds must be a list' });
+      }
+      const [found, registrations] = await Promise.all([
         findUnlinkedScoresForMember(db, member),
         findUnlinkedRegistrationsForMember(db, member),
       ]);
 
+      const scores = found.filter((s) => (chosen ? chosen.includes(s.id) : s.match === 'same'));
       const scoresLinked = await linkScoresToMember(
         db,
         id,
@@ -102,7 +109,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         success: true,
         scoresLinked,
         registrationsLinked,
-        message: `Linked ${scoresLinked} score(s) and ${registrationsLinked} registration(s).`,
+        message: `Linked ${scoresLinked} ${scoresLinked === 1 ? 'result' : 'results'} and ${registrationsLinked} match ${registrationsLinked === 1 ? 'entry' : 'entries'}.`,
       });
     }
 

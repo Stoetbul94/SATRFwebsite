@@ -2,7 +2,7 @@ import {
   mergeMemberData,
   memberDisplayName,
   scoreClubDiffersFromMember,
-  scoreMatchesMemberProfile,
+  matchScoreToMember,
   linkedScorePreviewFromData,
   filterScoresByLinkStatus,
 } from '@/lib/memberLink';
@@ -53,49 +53,49 @@ describe('memberDisplayName', () => {
   });
 });
 
-describe('scoreMatchesMemberProfile', () => {
+describe('matchScoreToMember', () => {
   const member = { firstName: 'Nico', lastName: 'Rautenbach', club: 'PMSBSC' };
 
   it('matches unlinked score with same name and club', () => {
     expect(
-      scoreMatchesMemberProfile(
+      matchScoreToMember(
         { shooterName: 'Nico Rautenbach', club: 'PMSBSC', userId: null },
         member
       )
-    ).toBe(true);
+    ).toBe('same');
   });
 
   it('matches unlinked score when club differs but name matches', () => {
     expect(
-      scoreMatchesMemberProfile(
+      matchScoreToMember(
         { shooterName: 'Nico Rautenbach', club: 'Other Club', userId: null },
         member
       )
-    ).toBe(true);
+    ).toBe('same');
   });
 
   it('matches on name only when member club is empty', () => {
     expect(
-      scoreMatchesMemberProfile(
+      matchScoreToMember(
         { shooterName: 'Nico Rautenbach', club: 'PMSBSC', userId: null },
         { firstName: 'Nico', lastName: 'Rautenbach', club: '' }
       )
-    ).toBe(true);
+    ).toBe('same');
   });
 
   it('rejects linked or deleted scores', () => {
     expect(
-      scoreMatchesMemberProfile(
+      matchScoreToMember(
         { shooterName: 'Nico Rautenbach', club: 'PMSBSC', userId: 'uid-1' },
         member
       )
-    ).toBe(false);
+    ).toBeNull();
     expect(
-      scoreMatchesMemberProfile(
+      matchScoreToMember(
         { shooterName: 'Nico Rautenbach', club: 'PMSBSC', userId: null, deleted: true },
         member
       )
-    ).toBe(false);
+    ).toBeNull();
   });
 });
 

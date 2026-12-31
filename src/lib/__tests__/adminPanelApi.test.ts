@@ -5,6 +5,7 @@ import scores from '@/pages/api/admin/scores';
 import scoreById from '@/pages/api/admin/scores/[id]';
 import scoreImport from '@/pages/api/admin/scores/import';
 import users from '@/pages/api/admin/users';
+import linkHistory from '@/pages/api/admin/users/[id]/link-history';
 import userRole from '@/pages/api/admin/users/[id]/role';
 import userStatus from '@/pages/api/admin/users/[id]/status';
 
@@ -254,5 +255,47 @@ describe('creating an event', () => {
     mockUpload.mockResolvedValue('https://example.test/photo.jpg');
     expect((await call(events, 'admin', 'POST', { body })).status).toBe(201);
     expect(Object.keys(store.events)).toHaveLength(1);
+  });
+});
+
+describe('linking earlier results to a member', () => {
+  const link = (method: string, body?: unknown) =>
+    call(linkHistory, 'admin', method, { query: { id: 'member' }, body });
+
+  beforeEach(() => {
+    Object.assign(store.users.member, { firstName: 'Jane', lastName: 'Smith', club: 'Example Club' });
+    store.scores = {
+      same: { shooterName: 'jane smith', userId: null, date: '2026-06-01', club: 'Other Club' },
+      close: { shooterName: 'J Smith', userId: null, date: '2026-05-01' },
+      other: { shooterName: 'Peter Smith', userId: null, date: '2026-04-01' },
+      taken: { shooterName: 'Jane Smith', userId: 'scorer', date: '2026-03-01' },
+      deleted: { shooterName: 'Jane Smith', userId: null, deleted: true, date: '2026-02-01' },
+    };
+  });
+  const linked = () => Object.keys(store.scores).filter((id) => store.scores[id].userId === 'member');
+
+  it('shows the same and similar names only', async () => {
+    const { json } = await link('GET');
+    expect(json.scores.map((s: Doc) => [s.id, s.match])).toEqual([['same', 'same'], ['close', 'similar']]);
+    expect(json.scores[0].clubMismatch).toBe(true);
+  });
+
+  it('links only what the admin chose, and never a result of someone else', async () => {
+    expect((await link('POST', { scoreIds: ['close', 'other', 'taken'] })).json.scoresLinked).toBe(1);
+    expect(linked()).toEqual(['close']);
+    expect(store.scores.taken.userId).toBe('scorer');
+    expect(actions()).toEqual(['link_member_history']);
+  });
+
+  it('links nothing when nothing is chosen, and leaves similar names out without a choice', async () => {
+    await link('POST', { scoreIds: [] });
+    expect(linked()).toEqual([]);
+    await link('POST');
+    expect(linked()).toEqual(['same']);
+  });
+
+  it('is for admins only and refuses a wrong list', async () => {
+    expect((await link('POST', { scoreIds: 'same' })).status).toBe(400);
+    expect((await call(linkHistory, 'scorer', 'GET', { query: { id: 'member' } })).status).toBe(403);
   });
 });
