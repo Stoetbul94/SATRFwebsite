@@ -39,7 +39,7 @@ on:
         type: boolean
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '22'
   BASE_URL: 'http://localhost:3000'
 
 jobs:

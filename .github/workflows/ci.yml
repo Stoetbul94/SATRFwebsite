@@ -9,7 +9,7 @@ on:
 
 # Define environment variables
 env:
-  NODE_VERSION: '18.x'
+  NODE_VERSION: '22.x'
   NPM_CACHE_FOLDER: ~/.npm
 
 jobs:
@@ -21,7 +21,7 @@ jobs:
     # Strategy to ensure we can run multiple Node.js versions if needed
     strategy:
       matrix:
-        node-version: [18.x]
+        node-version: [22.x]
     
     steps:
       # Step 1: Checkout the repository
@@ -146,7 +146,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18.x'
+          node-version: '22.x'
           cache: 'npm'
       
       - name: Install dependencies
@@ -179,7 +179,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18.x'
+          node-version: '22.x'
           cache: 'npm'
       
       - name: Install dependencies
