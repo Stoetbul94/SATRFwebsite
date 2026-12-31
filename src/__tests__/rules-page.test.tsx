@@ -31,12 +31,12 @@ describe('Rules page', () => {
 
   it('opens and downloads the book that is in force, and marks the old one', () => {
     render(<RulesPage />);
-    const file = '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf';
+    const file = '/documents/issf/issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf';
     expect(screen.getByRole('link', { name: 'Open the rule book' })).toHaveAttribute('href', file);
     const download = screen.getByRole('link', { name: 'Download it' });
     expect(download).toHaveAttribute('href', file);
     expect(download).toHaveAttribute('download');
     expect(screen.getByTestId('current-rulebook').textContent).not.toMatch(/First Print/i);
-    expect(screen.getByText(/Old version, no longer in force/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Old version, no longer in force/)).toHaveLength(2);
   });
 });

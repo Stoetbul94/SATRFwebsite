@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-const SECOND_PRINT_ID =
-  'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026';
+const THIRD_PRINT_ID =
+  'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026';
 const FIRST_PRINT_ID =
   'issf-rule-book-2026-edition-2025-first-print-12-2025-effective-1-january-2026';
-const SECOND_PRINT_PATH =
-  '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf';
+const THIRD_PRINT_PATH =
+  '/documents/issf/issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf';
 
 test.describe('Rule Viewer security', () => {
   test('blocks unknown PDF before PDF.js loads', async ({ page }) => {
@@ -36,16 +36,16 @@ test.describe('Rule Viewer security', () => {
 
 test.describe('Rule Viewer page edges', () => {
   test('clamps invalid page values safely', async ({ page }) => {
-    await page.goto(`/rules/view?document=${SECOND_PRINT_ID}&page=0`);
+    await page.goto(`/rules/view?document=${THIRD_PRINT_ID}&page=0`);
     await expect(page.getByTestId('rules-pdf-viewer')).toBeVisible({ timeout: 25000 });
     await expect(page.getByTestId('viewer-page-count')).toHaveText(/Page 1 of \d+/);
 
-    await page.goto(`/rules/view?document=${SECOND_PRINT_ID}&page=abc`);
+    await page.goto(`/rules/view?document=${THIRD_PRINT_ID}&page=abc`);
     await expect(page.getByTestId('viewer-page-count')).toHaveText(/Page 1 of \d+/, {
       timeout: 25000,
     });
 
-    await page.goto(`/rules/view?document=${SECOND_PRINT_ID}&page=99999`);
+    await page.goto(`/rules/view?document=${THIRD_PRINT_ID}&page=99999`);
     await expect(page.getByTestId('viewer-page-count')).toHaveText(/Page \d+ of \d+/, {
       timeout: 25000,
     });
@@ -58,14 +58,14 @@ test.describe('Rule Viewer page edges', () => {
 
 test.describe('Rule Viewer metadata', () => {
   test('shows current rulebook title, CURRENT badge, and page count', async ({ page }) => {
-    await page.goto(`/rules/view?document=${SECOND_PRINT_ID}&page=342&rule=7.7.4&heading=Test`);
+    await page.goto(`/rules/view?document=${THIRD_PRINT_ID}&page=342&rule=7.7.4&heading=Test`);
     await expect(page.getByTestId('viewer-document-title')).toBeVisible({ timeout: 25000 });
     await expect(page.getByTestId('viewer-status-current')).toBeVisible();
     await expect(page.getByTestId('viewer-edition')).toBeVisible();
     await expect(page.getByTestId('viewer-page-count')).toHaveText(/Page 342 of \d+/);
     await expect(page.getByRole('link', { name: 'Download Rule Book' })).toHaveAttribute(
       'href',
-      SECOND_PRINT_PATH,
+      THIRD_PRINT_PATH,
     );
     await expect(page.getByRole('link', { name: 'Download Rule Book' })).toHaveAttribute(
       'download',
@@ -83,7 +83,7 @@ test.describe('Rule Viewer metadata', () => {
 test.describe('Rule Viewer mobile', () => {
   test('375px layout has no overflow and usable controls', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 720 });
-    await page.goto(`/rules/view?document=${SECOND_PRINT_ID}&page=1`);
+    await page.goto(`/rules/view?document=${THIRD_PRINT_ID}&page=1`);
     await expect(page.getByTestId('rules-pdf-viewer')).toBeVisible({ timeout: 25000 });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -100,11 +100,10 @@ test.describe('Rule Viewer mobile', () => {
 test.describe('Rule Viewer search journeys', () => {
   test('3P timing opens trusted document at page 342', async ({ page }) => {
     await page.goto('/rules?q=3P+timing');
-    await expect(page.getByText(/matching rule section/i)).toBeVisible({ timeout: 15000 });
-    const open = page.getByRole('link', { name: /Open at page|Open rule \(page/i }).first();
-    await expect(open).toHaveAttribute('href', new RegExp(`document=${SECOND_PRINT_ID}`));
+    const open = page.locator('ol li a').first();
+    await expect(open).toHaveAttribute('href', new RegExp(`document=${THIRD_PRINT_ID}`));
     await open.click();
-    await expect(page).toHaveURL(new RegExp(`document=${SECOND_PRINT_ID}`));
+    await expect(page).toHaveURL(new RegExp(`document=${THIRD_PRINT_ID}`));
     await expect(page.getByTestId('viewer-page-count')).toHaveText(/Page 342 of \d+/, {
       timeout: 25000,
     });

@@ -161,7 +161,7 @@ export function scoreEntry(entry: RuleSearchEntry, query: string): number {
  * a test does it too.
  */
 const LIST_PAGES: Record<string, [number, number][]> = {
-  'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026': [
+  'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026': [
     [182, 182],
     [304, 317],
     [320, 320],

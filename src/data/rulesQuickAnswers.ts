@@ -27,8 +27,7 @@ export const MATCHES: { name: string; facts: Record<string, string>; source: Rul
     source: {
       rule: '6.11.9.3',
       page: 251,
-      // The search text stops before the times on this page. The test reads those in table 7.7.4.
-      proof: ['50m RIFLE PRONE', 'Decimal scoring for all relays'],
+      proof: ['50m RIFLE PRONE', 'Decimal scoring for all relays', 'Fifteen (15) minutes', 'Match shots to be fired in 50 minutes'],
     },
   },
   {
@@ -94,7 +93,7 @@ export const EQUIPMENT: EquipmentAnswer[] = [
     item: 'Sling',
     answer: 'At most 40 mm wide.',
     rule: '7.5.8.2',
-    page: 338,
+    page: 339,
     proof: ['Maximum sling width is 40mm'],
   },
   {

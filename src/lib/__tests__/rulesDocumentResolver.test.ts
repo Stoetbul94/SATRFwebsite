@@ -7,12 +7,12 @@ import {
   resolveRulesDocumentByPath,
 } from '@/lib/rulesDocumentResolver';
 
-const SECOND_PRINT =
-  '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf';
+const THIRD_PRINT =
+  '/documents/issf/issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf';
 const FIRST_PRINT =
   '/documents/issf/issf-rule-book-2026-edition-2025-first-print-12-2025-effective-1-january-2026.pdf';
-const SECOND_PRINT_ID =
-  'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026';
+const THIRD_PRINT_ID =
+  'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026';
 const FIRST_PRINT_ID =
   'issf-rule-book-2026-edition-2025-first-print-12-2025-effective-1-january-2026';
 
@@ -32,10 +32,10 @@ describe('rules document resolver', () => {
 
   describe('security matrix', () => {
     it('accepts known current PDF by exact path', () => {
-      const doc = resolveRulesDocumentByPath(SECOND_PRINT);
-      expect(doc?.id).toBe(SECOND_PRINT_ID);
+      const doc = resolveRulesDocumentByPath(THIRD_PRINT);
+      expect(doc?.id).toBe(THIRD_PRINT_ID);
       expect(doc?.status).toBe('current');
-      expect(doc?.localPath).toBe(SECOND_PRINT);
+      expect(doc?.localPath).toBe(THIRD_PRINT);
     });
 
     it('accepts known archive PDF by exact path', () => {
@@ -45,8 +45,8 @@ describe('rules document resolver', () => {
     });
 
     it('accepts known document by catalogue ID', () => {
-      const doc = resolveRulesDocumentById(SECOND_PRINT_ID);
-      expect(doc?.localPath).toBe(SECOND_PRINT);
+      const doc = resolveRulesDocumentById(THIRD_PRINT_ID);
+      expect(doc?.localPath).toBe(THIRD_PRINT);
     });
 
     it.each([
@@ -71,10 +71,10 @@ describe('rules document resolver', () => {
 
     it('resolveRulesDocument prefers document ID over path', () => {
       const doc = resolveRulesDocument({
-        documentId: SECOND_PRINT_ID,
+        documentId: THIRD_PRINT_ID,
         requestedPath: '/documents/issf/totally-unknown.pdf',
       });
-      expect(doc?.localPath).toBe(SECOND_PRINT);
+      expect(doc?.localPath).toBe(THIRD_PRINT);
     });
 
     it('resolveRulesDocument rejects unknown document ID', () => {
@@ -87,7 +87,7 @@ describe('rules document resolver', () => {
     });
   });
 
-  it('getCurrentRulebookDocument returns Second Print', () => {
-    expect(getCurrentRulebookDocument()?.localPath).toBe(SECOND_PRINT);
+  it('getCurrentRulebookDocument returns Third Print', () => {
+    expect(getCurrentRulebookDocument()?.localPath).toBe(THIRD_PRINT);
   });
 });

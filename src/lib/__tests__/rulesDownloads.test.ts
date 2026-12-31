@@ -13,24 +13,24 @@ import { pdfPageHref, type RuleSearchEntry } from '@/lib/rulesSearch';
 import { issfRuleDocuments } from '@/data/issf-rules';
 import { RULES_INDEX_META } from '@/data/rulesIndexMeta';
 
-const SECOND_PRINT =
-  '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf';
+const THIRD_PRINT =
+  '/documents/issf/issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf';
 const FIRST_PRINT =
   '/documents/issf/issf-rule-book-2026-edition-2025-first-print-12-2025-effective-1-january-2026.pdf';
 
 describe('rules downloads', () => {
   it('keeps Open page fragments off Download hrefs', () => {
     const entry = {
-      pdfUrl: SECOND_PRINT,
+      pdfUrl: THIRD_PRINT,
       page: 342,
     } as RuleSearchEntry;
-    expect(pdfPageHref(entry)).toBe(`${SECOND_PRINT}#page=342`);
-    expect(stripHash(pdfPageHref(entry))).toBe(SECOND_PRINT);
+    expect(pdfPageHref(entry)).toBe(`${THIRD_PRINT}#page=342`);
+    expect(stripHash(pdfPageHref(entry))).toBe(THIRD_PRINT);
   });
 
   it('opens rules through the in-app viewer with document ID (mobile-safe)', () => {
     const href = ruleViewerHref({
-      pdfUrl: SECOND_PRINT,
+      pdfUrl: THIRD_PRINT,
       page: 342,
       ruleNumber: '7.7.4',
       heading: 'Rifle Events Qualification Table',
@@ -38,7 +38,7 @@ describe('rules downloads', () => {
     expect(href.startsWith('/rules/view?')).toBe(true);
     const q = new URL(href, 'https://www.rifleshooting.co.za').searchParams;
     expect(q.get('document')).toBe(
-      'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026',
+      'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026',
     );
     expect(q.get('file')).toBeNull();
     expect(q.get('page')).toBe('342');
@@ -54,9 +54,9 @@ describe('rules downloads', () => {
   });
 
   it('only applies the download attribute to same-origin files', () => {
-    expect(isLocalAsset(SECOND_PRINT)).toBe(true);
+    expect(isLocalAsset(THIRD_PRINT)).toBe(true);
     expect(isLocalAsset('https://backoffice.issf-sports.org/getfile.aspx?file=x.pdf')).toBe(false);
-    expect(downloadFileName(SECOND_PRINT)).toContain('second-print');
+    expect(downloadFileName(THIRD_PRINT)).toContain('third-print');
   });
 
   it('prefers the official ISSF PDF URL when present', () => {
@@ -73,7 +73,7 @@ describe('rules downloads', () => {
   });
 
   it('does not use First Print as the current rulebook path', () => {
-    expect(RULES_INDEX_META.currentRulebook.localPath).toBe(SECOND_PRINT);
+    expect(RULES_INDEX_META.currentRulebook.localPath).toBe(THIRD_PRINT);
     expect(RULES_INDEX_META.currentRulebook.localPath).not.toBe(FIRST_PRINT);
   });
 

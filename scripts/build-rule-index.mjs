@@ -25,20 +25,20 @@ const issfDir = path.join(root, 'public', 'documents', 'issf');
 const outFile = path.join(root, 'public', 'data', 'rules-search-index.json');
 const metaFile = path.join(root, 'src', 'data', 'rulesIndexMeta.ts');
 
-const LAST_CHECKED = '2026-08-19';
+const LAST_CHECKED = '2026-12-31';
 const ISSF_RULES_URL = 'https://www.issf-sports.org/rules';
 
 const CURRENT_RULEBOOK = {
-  id: 'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026',
+  id: 'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026',
   title: 'ISSF Rule Book 2026',
   edition: '2026 Edition 2025',
-  print: 'Second Print 07/2026',
-  effectiveDate: '1 July 2026',
+  print: 'Third Print 10/2026',
+  effectiveDate: '19 October 2026',
   status: 'current',
-  file: 'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf',
+  file: 'issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf',
   officialPdf:
-    'https://backoffice.issf-sports.org/getfile.aspx?mod=docf&pane=1&inst=455&file=ISSF-Rule-Book-2026-Edition-2025-Second-Print-07-2026-Effective-1-July-2026.pdf',
-  localPath: '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf',
+    'https://backoffice.issf-sports.org/getfile.aspx?mod=docf&pane=1&inst=455&file=ISSF-Rule-Book-2026-Edition-2025-Third-Print-10-2026-Effective-19-October-2026.pdf',
+  localPath: '/documents/issf/issf-rule-book-2026-edition-2025-third-print-10-2026-effective-19-october-2026.pdf',
   /** General Technical (ch.6) + Rifle Rules (ch.7). */
   pageFrom: 181,
   pageTo: 348,
@@ -127,8 +127,8 @@ async function extractPages(filePath) {
 
 function stripRunningHeader(text) {
   return text
-    .replace(/EDITION 2025 \(Second Print 07\/2026\)\s+Effective 1 July 2026\s+© ISSF\s+\d+/gi, ' ')
-    .replace(/\d+\s+EDITION 2025 \(Second Print 07\/2026\)\s+Effective 1 July 2026\s+© ISSF/gi, ' ')
+    .replace(/\d+\s+EDITION 2025 \([^)]*\)\s+Effective \d+ \w+ \d{4}\s+© ISSF/gi, ' ')
+    .replace(/EDITION 2025 \([^)]*\)\s+Effective \d+ \w+ \d{4}\s+© ISSF\s+\d+/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -165,7 +165,7 @@ function splitRules(pageText, allowChapters = 11) {
     chunks.push({
       ruleNumber: hits[i].ruleNumber,
       heading,
-      text: body.slice(0, 700),
+      text: body,
     });
   }
   return chunks;
