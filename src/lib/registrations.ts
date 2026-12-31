@@ -77,10 +77,17 @@ export function isEventRegistrationOpen(event: {
   maxParticipants?: number;
   currentParticipants?: number;
   date?: string | null;
+  registrationDeadline?: string | null;
 }): { open: boolean; reason?: string } {
   const status = String(event.status || 'open').toLowerCase();
   if (['closed', 'cancelled', 'completed', 'concluded'].includes(status)) {
     return { open: false, reason: 'Registration is closed for this event' };
+  }
+  if (event.registrationDeadline) {
+    const deadline = new Date(event.registrationDeadline);
+    if (!isNaN(deadline.getTime()) && deadline < new Date()) {
+      return { open: false, reason: 'Entries for this event have closed' };
+    }
   }
   const max = Number(event.maxParticipants) || 0;
   const current = Number(event.currentParticipants) || 0;

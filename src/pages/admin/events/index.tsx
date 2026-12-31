@@ -1062,7 +1062,9 @@ export default function AdminEvents() {
                     size="lg"
                     isDisabled={isSaving || uploadingImage}
                   />
-                  <FormHelperText>Africa/Johannesburg (browser local time)</FormHelperText>
+                  <FormHelperText>
+                    Entries stop by themselves at this time. Leave the time empty for 23:59.
+                  </FormHelperText>
                 </FormControl>
                 <FormControl flex={1}>
                   <FormLabel fontWeight="semibold" mb={2}>Map URL</FormLabel>

@@ -145,6 +145,17 @@ describe('entering an event', () => {
       status: 'registered',
     });
   });
+
+  it('refuses an entry after the closing time, even when sent straight to the server', async () => {
+    seed('events', {
+      e1: { title: 'Prone', status: 'open', price: 0, date: '2999-01-01', registrationDeadline: '2020-01-01T21:59:00Z' },
+    });
+    const { status, body } = await call(enterEvent, { method: 'POST', query: { id: 'e1' }, body: entry });
+
+    expect(status).toBe(403);
+    expect(body.error).toBe('Entries for this event have closed');
+    expect(mockStore.registrations?.size ?? 0).toBe(0);
+  });
 });
 
 describe('signing up with an email that an older member record has', () => {

@@ -33,7 +33,7 @@ import {
   Input,
   IconButton,
 } from '@chakra-ui/react';
-import { FiArrowLeft, FiLink, FiXCircle } from 'react-icons/fi';
+import { FiArrowLeft, FiDownload, FiLink, FiXCircle } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
@@ -41,12 +41,15 @@ import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
 import type { EventRegistration } from '@/lib/registrations';
 import { disciplinePublicLabel } from '@/lib/eventDisciplines';
+import { formatClosingTime } from '@/lib/eventDisplay';
+import { downloadEntryList } from '@/lib/entryListExport';
 import type { Discipline } from '@/types/scores';
 
 interface RegistrationsResponse {
   eventId: string;
   eventTitle: string;
   maxParticipants: number;
+  registrationDeadline: string | null;
   registrations: EventRegistration[];
   summary: {
     total: number;
@@ -155,6 +158,21 @@ export default function EventRegistrationsAdmin() {
     patchRegistration(reg.id, { status: 'cancelled' });
   };
 
+  const handleDownload = async () => {
+    if (!data) return;
+    try {
+      await downloadEntryList(data.eventTitle, data.registrations);
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: 'The entry list could not be made',
+        description: 'Please try again.',
+        status: 'error',
+        duration: 4000,
+      });
+    }
+  };
+
   const openLinkModal = (reg: EventRegistration) => {
     setLinkTarget(reg);
     setMemberIdInput(reg.memberId || '');
@@ -199,6 +217,7 @@ export default function EventRegistrationsAdmin() {
   if (!isAdmin) return null;
 
   const summary = data?.summary;
+  const closing = data?.registrationDeadline ? new Date(data.registrationDeadline) : null;
   const capacity =
     data && data.maxParticipants > 0
       ? `${summary?.total ?? 0} registered / ${data.maxParticipants}`
@@ -221,6 +240,15 @@ export default function EventRegistrationsAdmin() {
           >
             Back to Events
           </Button>
+          <Button
+            leftIcon={<FiDownload />}
+            variant="satrf"
+            size="sm"
+            onClick={handleDownload}
+            isDisabled={loading || !data?.registrations.length}
+          >
+            Download for Excel
+          </Button>
         </HStack>
 
         <Box>
@@ -233,6 +261,13 @@ export default function EventRegistrationsAdmin() {
               {data && data.maxParticipants > 0 ? ` · ${capacity}` : ''}
               {' · '}
               {summary.paid} paid, {summary.unpaid} unpaid
+            </Text>
+          )}
+          {data && (
+            <Text color="gray.600" mt={1}>
+              {closing
+                ? `${closing < new Date() ? 'Entries closed on' : 'Entries close on'} ${formatClosingTime(closing)}`
+                : 'No closing date is set. Entries stay open until the match starts.'}
             </Text>
           )}
         </Box>

@@ -11,6 +11,22 @@ export function formatEventDate(value: Date | string | null | undefined): string
   });
 }
 
+/** Closing moment in South African time, such as "12 March 2027 at 23:59". */
+export function formatClosingTime(value: Date): string {
+  const time = value.toLocaleTimeString('en-GB', {
+    timeZone: 'Africa/Johannesburg',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const day = value.toLocaleDateString('en-GB', {
+    timeZone: 'Africa/Johannesburg',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  return `${day} at ${time}`;
+}
+
 export function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -83,25 +99,28 @@ export function capacityPercent(current: number, max: number): number {
   return Math.min(100, Math.round((current / max) * 100));
 }
 
-export type RibbonStatus = 'open' | 'closing' | 'full' | 'concluded';
+export type RibbonStatus = 'open' | 'closing' | 'closed' | 'full' | 'concluded';
 
 export function getRibbonStatus(opts: {
   isPast: boolean;
   maxSpots: number;
   currentSpots: number;
-  registrationDeadline: Date;
+  registrationDeadline: Date | null;
 }): RibbonStatus {
   if (opts.isPast) return 'concluded';
   if (hasCapacityLimit(opts.maxSpots) && opts.currentSpots >= opts.maxSpots) return 'full';
+  if (!opts.registrationDeadline) return 'open';
   const daysToClose =
     (opts.registrationDeadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
-  if (daysToClose >= 0 && daysToClose <= 7) return 'closing';
+  if (daysToClose < 0) return 'closed';
+  if (daysToClose <= 7) return 'closing';
   return 'open';
 }
 
 export const RIBBON_LABELS: Record<RibbonStatus, string> = {
   open: 'Open',
   closing: 'Closing soon',
+  closed: 'Entries closed',
   full: 'Full',
   concluded: 'Concluded',
 };
@@ -109,6 +128,7 @@ export const RIBBON_LABELS: Record<RibbonStatus, string> = {
 export const RIBBON_COLORS: Record<RibbonStatus, string> = {
   open: 'green',
   closing: 'orange',
+  closed: 'gray',
   full: 'red',
   concluded: 'gray',
 };

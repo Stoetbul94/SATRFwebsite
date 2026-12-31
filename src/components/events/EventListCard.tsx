@@ -26,6 +26,7 @@ import {
   formatEventDate,
   hasCapacityLimit,
   capacityPercent,
+  formatClosingTime,
   getRibbonStatus,
   RIBBON_LABELS,
   RIBBON_COLORS,
@@ -44,7 +45,7 @@ export interface EventCardData {
   price: number | null;
   maxSpots: number;
   currentSpots: number;
-  registrationDeadline: Date;
+  registrationDeadline: Date | null;
   image?: string | null;
   payfastUrl?: string | null;
   eftInstructions?: string | null;
@@ -169,7 +170,14 @@ export default function EventListCard({
             </Box>
           )}
 
-          {!isPast && !showCapacity && (
+          {!isPast && event.registrationDeadline && (
+            <Text fontSize="sm" color={textMuted}>
+              {ribbon === 'closed' ? 'Entries closed on ' : 'Entries close on '}
+              {formatClosingTime(event.registrationDeadline)}
+            </Text>
+          )}
+
+          {!isPast && !showCapacity && !event.registrationDeadline && (
             <Text fontSize="sm" color={textMuted}>
               Open entry
             </Text>

@@ -113,7 +113,10 @@ export function normalizeCalendarEvent(raw: unknown): CalendarEvent | null {
     maxSpots,
     currentSpots,
     status: mapEventStatusToCalendar(String(event.status || ''), currentSpots, maxSpots),
-    registrationDeadline: `${civil}T23:59:59+02:00`,
+    registrationDeadline:
+      typeof event.registrationDeadline === 'string' && event.registrationDeadline
+        ? event.registrationDeadline
+        : `${civil}T23:59:59+02:00`,
     image:
       (typeof event.imageUrl === 'string' && event.imageUrl) ||
       (typeof event.image === 'string' && event.image) ||

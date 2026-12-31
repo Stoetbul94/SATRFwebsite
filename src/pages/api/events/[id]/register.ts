@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { parseEntryFee } from '@/lib/eventDisciplines';
+import { readOptionalEventFields } from '@/lib/eventDocuments/eventFields';
 import {
   findDuplicateRegistration,
   isEventRegistrationOpen,
@@ -53,6 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ? (eventData.date as { toDate: () => Date }).toDate().toISOString()
           : String(eventData.date)
         : null,
+      registrationDeadline: readOptionalEventFields(eventData).registrationDeadline,
     });
 
     if (!openCheck.open) {

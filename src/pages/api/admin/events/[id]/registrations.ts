@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifyAdminFromToken } from '@/lib/admin';
+import { readOptionalEventFields } from '@/lib/eventDocuments/eventFields';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { resolveMemberByEmail, serializeRegistrationDoc } from '@/lib/registrations';
 
@@ -60,6 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       eventId: id,
       eventTitle: String(eventData.title || ''),
       maxParticipants: Number(eventData.maxParticipants) || 0,
+      registrationDeadline: readOptionalEventFields(eventData).registrationDeadline,
       registrations: enriched,
       summary: {
         total: enriched.length,
