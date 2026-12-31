@@ -99,6 +99,9 @@ interface LinkedScoresView {
   }>;
 }
 
+/** linkCandidateId: an older member record with the same email, not linked yet. */
+type MemberRow = UserProfile & { linkCandidateId?: string };
+
 type StatusFilter = 'pending' | 'active' | 'all';
 
 const getToken = async (): Promise<string | null> => {
@@ -123,7 +126,9 @@ export default function AdminUsers() {
     onOpen: onScoresOpen,
     onClose: onScoresClose,
   } = useDisclosure();
-  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [users, setUsers] = useState<MemberRow[]>([]);
+  const [approveUser, setApproveUser] = useState<MemberRow | null>(null);
+  const [approving, setApproving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -175,14 +180,31 @@ export default function AdminUsers() {
     }
   };
 
-  const setStatus = async (user: UserProfile, status: 'active' | 'rejected' | 'suspended') => {
+  const approve = (user: MemberRow) => {
+    if (user.linkCandidateId) setApproveUser(user);
+    else void setStatus(user, 'active');
+  };
+
+  const approveWithChoice = async (linkMember: boolean) => {
+    if (!approveUser) return;
+    setApproving(true);
+    await setStatus(approveUser, 'active', linkMember);
+    setApproving(false);
+    setApproveUser(null);
+  };
+
+  const setStatus = async (
+    user: UserProfile,
+    status: 'active' | 'rejected' | 'suspended',
+    linkMember = false
+  ) => {
     try {
       const token = await getToken();
       if (!token) return;
       const response = await fetch(`/api/admin/users/${user.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(linkMember ? { status, linkMember } : { status }),
       });
       if (!response.ok) {
         const d = await response.json().catch(() => ({}));
@@ -454,7 +476,7 @@ export default function AdminUsers() {
                         {s === 'pending' && (
                           <>
                             <Tooltip label="Approve">
-                              <IconButton aria-label="Approve" icon={<FiCheck />} size="sm" colorScheme="green" onClick={() => setStatus(user, 'active')} />
+                              <IconButton aria-label="Approve" icon={<FiCheck />} size="sm" colorScheme="green" onClick={() => approve(user)} />
                             </Tooltip>
                             <Tooltip label="Reject">
                               <IconButton aria-label="Reject" icon={<FiX />} size="sm" colorScheme="red" variant="outline" onClick={() => setStatus(user, 'rejected')} />
@@ -725,6 +747,36 @@ export default function AdminUsers() {
           <ModalFooter>
             <Button variant="ghost" onClick={onScoresClose}>
               Close
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+      <Modal isOpen={approveUser !== null} onClose={() => setApproveUser(null)} isCentered>
+        <ModalOverlay />
+        <ModalContent mx={4}>
+          <ModalHeader>Is this the same person?</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack align="stretch" spacing={3}>
+              <Text>
+                {approveUser?.firstName} {approveUser?.lastName} signed up with {approveUser?.email}.
+                An older member record already has this email address.
+              </Text>
+              <Text>
+                Contact the member first, using details you already have. Link only if they confirm
+                that they signed up. Linking moves the older record and its scores to this account.
+              </Text>
+            </VStack>
+          </ModalBody>
+          <ModalFooter flexWrap="wrap" gap={2}>
+            <Button variant="ghost" onClick={() => setApproveUser(null)} isDisabled={approving}>
+              Cancel
+            </Button>
+            <Button variant="satrfOutline" onClick={() => approveWithChoice(false)} isDisabled={approving}>
+              Approve only
+            </Button>
+            <Button variant="satrf" onClick={() => approveWithChoice(true)} isLoading={approving}>
+              Approve and link
             </Button>
           </ModalFooter>
         </ModalContent>

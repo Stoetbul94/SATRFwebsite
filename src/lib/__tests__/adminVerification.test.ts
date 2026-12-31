@@ -65,7 +65,7 @@ describe('verifyAdminFromToken', () => {
     await expect(verifyAdminFromToken('t')).resolves.toMatchObject({ isAdmin: false });
   });
 
-  it.each([{ role: 'admin' }, { roles: { admin: true } }])(
+  it.each([{ role: 'admin' }, { role: 'admin', roles: { admin: false } }])(
     'accepts a user whose saved role is admin: %j',
     async (data) => {
       mockVerifyIdToken.mockResolvedValue({ uid: 'u2', email: 'other@example.test' });
@@ -76,6 +76,12 @@ describe('verifyAdminFromToken', () => {
       });
     }
   );
+
+  it('ignores the unprotected roles.admin field', async () => {
+    mockVerifyIdToken.mockResolvedValue({ uid: 'u4', email: 'other@example.test' });
+    mockGetUser.mockResolvedValue(userDoc({ role: 'user', roles: { admin: true } }));
+    await expect(verifyAdminFromToken('t')).resolves.toMatchObject({ isAdmin: false });
+  });
 
   it('rejects an ordinary signed-in user', async () => {
     mockVerifyIdToken.mockResolvedValue({

@@ -1,14 +1,18 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifyAdminFromToken } from '@/lib/admin';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { linkExistingMemberRecord } from '@/lib/memberLink';
 
 /**
  * PUT /api/admin/users/[id]/status
- * Body: { status: 'active' | 'rejected' | 'suspended' | 'pending' }
+ * Body: { status: 'active' | 'rejected' | 'suspended' | 'pending', linkMember?: boolean }
  *
  * Sets the member's approval status AND syncs the Firebase Auth account:
  * only 'active' members are enabled; everyone else is disabled and cannot
  * sign in. This is what makes the registration → approval gate work.
+ *
+ * linkMember moves the older member record with the same email into this account.
+ * Send it only when the admin has confirmed it is the same person.
  */
 const VALID = ['active', 'rejected', 'suspended', 'pending'] as const;
 type Status = (typeof VALID)[number];
@@ -36,6 +40,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!userDoc.exists) return res.status(404).json({ error: 'User not found' });
 
     const enabled = status === 'active';
+    const linkMember = enabled && req.body?.linkMember === true;
+
+    if (linkMember) {
+      const hasLogin = async (uid: string) => {
+        try {
+          await getAdminAuth().getUser(uid);
+          return true;
+        } catch (err: any) {
+          if (err.code === 'auth/user-not-found') return false;
+          throw err;
+        }
+      };
+      const linked = await linkExistingMemberRecord(db, hasLogin, id);
+      if (!linked.ok) return res.status(409).json({ error: linked.error });
+    }
 
     // Sync the Firebase Auth account (enable only when active).
     try {
@@ -56,6 +75,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       adminId,
       action: `set_status_${status}`,
       targetId: id,
+      ...(linkMember ? { details: { linkedOlderRecord: true } } : {}),
       timestamp: new Date().toISOString(),
     });
 
