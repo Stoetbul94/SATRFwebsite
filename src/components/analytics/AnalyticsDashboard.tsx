@@ -16,6 +16,9 @@ import {
 import { FaDownload, FaRedo, FaEye, FaEyeSlash } from 'react-icons/fa';
 import { analyticsAPI, analyticsUtils, UserAnalytics, AnalyticsFilters, ScoreDataPoint } from '../../lib/analytics';
 
+// One fixed object: a new {} on every render would load the data again without end.
+const NO_FILTERS: AnalyticsFilters = {};
+
 interface AnalyticsDashboardProps {
   userId?: string;
   initialFilters?: AnalyticsFilters;
@@ -23,7 +26,7 @@ interface AnalyticsDashboardProps {
 
 const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   userId,
-  initialFilters = {}
+  initialFilters = NO_FILTERS
 }) => {
   const [analytics, setAnalytics] = useState<UserAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
