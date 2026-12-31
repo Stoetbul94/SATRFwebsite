@@ -31,9 +31,25 @@ export default function HomeClosing() {
         </div>
       </section>
 
-      <section className="bg-satrf-navy text-white" aria-labelledby="join-heading">
-        <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div className="max-w-2xl">
+      <section
+        className="relative overflow-hidden bg-[#06231A] text-white"
+        aria-labelledby="join-heading"
+      >
+        <div className="relative h-64 sm:h-80 lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%]">
+          <Image
+            src="/images/home-prone-rsa.webp"
+            alt="A South African shooter in the prone position, with an electronic target monitor alongside"
+            fill
+            sizes="(min-width: 1024px) 56vw, 100vw"
+            className="object-cover object-[60%_35%]"
+          />
+          <div
+            className="absolute -inset-px bg-gradient-to-t from-[#06231A] via-[#06231A]/10 to-transparent lg:bg-gradient-to-r lg:via-[#06231A]/20"
+            aria-hidden
+          />
+        </div>
+        <div className="relative mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6 lg:px-8 lg:py-28">
+          <div className="max-w-xl">
             <h2 id="join-heading" className="font-heading text-3xl font-bold sm:text-4xl">
               Take your place on the line
             </h2>
@@ -41,7 +57,7 @@ export default function HomeClosing() {
               Create an account to enter matches and follow your scores.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/register"
               className="inline-flex min-h-[48px] items-center justify-center rounded-md bg-satrf-gold px-7 font-semibold text-satrf-navy transition-colors hover:bg-[#dcb052] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"

@@ -21,6 +21,21 @@
   letter-spacing: 0.06em;
 }
 
+/* Ring that spreads from the newest shot on the homepage target */
+.target-ripple {
+  fill: none;
+  stroke: #f0c04f;
+  stroke-width: 0.8;
+  animation: target-ripple 0.6s ease-out forwards;
+}
+
+@keyframes target-ripple {
+  to {
+    r: 13px;
+    opacity: 0;
+  }
+}
+
 @layer components {
   .btn-primary {
     @apply bg-satrf-navy text-white px-6 py-3 rounded-lg font-medium hover:bg-satrf-lightBlue transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-satrf-lightBlue focus:ring-offset-2;

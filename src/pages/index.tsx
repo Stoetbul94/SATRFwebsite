@@ -13,7 +13,7 @@ import { absoluteUrl } from '@/lib/siteUrl';
 import { buildSportsOrganizationJsonLd } from '@/lib/organizationJsonLd';
 import { fetchHomeContentServer } from '@/lib/server/homepageData';
 
-export default function Home({ upcoming, latestResults, rankings, news }: HomeContent) {
+export default function Home({ bestSeries, upcoming, latestResults, rankings, news }: HomeContent) {
   return (
     <Layout>
       <Head>
@@ -41,7 +41,7 @@ export default function Home({ upcoming, latestResults, rankings, news }: HomeCo
           }}
         />
       </Head>
-      <HomeHero />
+      <HomeHero bestSeries={bestSeries} />
       <HomeMatches upcoming={upcoming} />
       <HomeStandings latestResults={latestResults} rankings={rankings} />
       <HomeDisciplines />

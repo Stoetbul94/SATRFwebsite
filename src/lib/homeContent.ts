@@ -35,6 +35,8 @@ export interface HomeTable {
 }
 
 export interface HomeContent {
+  /** Highest ten-shot prone series in an official qualification score. */
+  bestSeries: { score: number; name: string } | null;
   upcoming: HomeEvent[];
   latestResults: { event: HomeEvent; tables: HomeTable[] } | null;
   rankings: HomeTable[];
@@ -126,6 +128,19 @@ function resultRows(scores: Score[], discipline: Discipline): HomeTableRow[] {
   }));
 }
 
+function findBestSeries(scores: Score[]): HomeContent['bestSeries'] {
+  let best: HomeContent['bestSeries'] = null;
+  for (const s of scores) {
+    if (s.discipline !== 'prone_50m') continue;
+    for (const { decimal } of (s.positions ?? []).flatMap((p) => p.series ?? [])) {
+      if (decimal <= 109 && decimal > (best?.score ?? 0)) {
+        best = { score: decimal, name: s.shooterName };
+      }
+    }
+  }
+  return best;
+}
+
 export function buildHomeContent(input: {
   events: SerializedEvent[];
   scores: StoredScore[];
@@ -145,6 +160,7 @@ export function buildHomeContent(input: {
     .find((e) => isEventPast(new Date(e.date)) && scores.some((s) => s.eventId === e.id));
 
   return {
+    bestSeries: findBestSeries(scores),
     upcoming: events
       .filter((e) => !isEventPast(new Date(e.date)))
       .slice(0, 4)
