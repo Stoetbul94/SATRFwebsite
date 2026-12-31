@@ -22,22 +22,13 @@ import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { ADMIN_ACTION_LABELS, adminActionColor, adminActionLabel } from '@/lib/adminActionLabels';
+import type { HistoryEntry } from '@/lib/adminHistory';
 import { getAdminToken } from '@/lib/adminToken';
-
-interface AdminAction {
-  id: string;
-  adminId: string;
-  adminEmail?: string;
-  action: string;
-  targetId?: string;
-  details?: any;
-  timestamp: string;
-}
 
 export default function AdminAudit() {
   useProtectedRoute();
   const { isAdmin, isLoading: authLoading } = useAdminRoute();
-  const [actions, setActions] = useState<AdminAction[]>([]);
+  const [actions, setActions] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionFilter, setActionFilter] = useState<string>('all');
@@ -69,8 +60,8 @@ export default function AdminAudit() {
   if (authLoading) {
     return (
       <AdminLayout>
-        <AdminPageHeader title="Audit Log" subtitle="View all admin actions and system events" />
-        <AdminTableSkeleton columns={5} />
+        <AdminPageHeader title="History" subtitle="Everything the admins changed, newest first" />
+        <AdminTableSkeleton columns={4} />
       </AdminLayout>
     );
   }
@@ -82,15 +73,15 @@ export default function AdminAudit() {
   return (
     <AdminLayout>
       <Head>
-        <title>Admin Audit Log - SATRF</title>
+        <title>History - SATRF Admin</title>
         <meta name="robots" content="noindex, nofollow" />
       </Head>
 
-      <AdminPageHeader title="Audit Log" subtitle="View all admin actions and system events" />
+      <AdminPageHeader title="History" subtitle="Everything the admins changed, newest first" />
 
       <Box bg="bg.surface" p={4} borderRadius="lg" borderWidth="1px" borderColor="border.default" mb={4} boxShadow="sm">
         <HStack wrap="wrap" spacing={3}>
-          <Text fontSize="sm" color="text.muted">Filter by action:</Text>
+          <Text fontSize="sm" color="text.muted">Show only:</Text>
           <Select
             aria-label="Filter by action"
             value={actionFilter}
@@ -110,50 +101,40 @@ export default function AdminAudit() {
 
       <AdminTableCard>
         {loading ? (
-          <AdminTableSkeleton columns={5} />
+          <AdminTableSkeleton columns={4} />
         ) : loadFailed ? (
-          <AdminLoadError what="The Audit Log" onRetry={() => void fetchAuditLog()} />
+          <AdminLoadError what="The history" onRetry={() => void fetchAuditLog()} />
         ) : (
         <Table variant="admin" size="sm">
           <Thead>
             <Tr>
-              <Th>Timestamp</Th>
-              <Th>Admin</Th>
-              <Th>Action</Th>
-              <Th>Target ID</Th>
-              <Th>Details</Th>
+              <Th>What</Th>
+              <Th>About</Th>
+              <Th>By</Th>
+              <Th>When</Th>
             </Tr>
           </Thead>
           <Tbody>
             {actions.length === 0 ? (
               <Tr>
-                <Td colSpan={5} p={0} border={0}>
-                  <AdminEmptyState title="No audit log entries" description="Admin actions will appear here as they occur." />
+                <Td colSpan={4} p={0} border={0}>
+                  <AdminEmptyState title="Nothing here yet" description="Changes made by admins will appear here." />
                 </Td>
               </Tr>
             ) : (
               actions.map((action) => (
                 <Tr key={action.id}>
-                  <Td>{new Date(action.timestamp).toLocaleString()}</Td>
-                  <Td>{action.adminEmail || action.adminId}</Td>
-                  <Td>
-                    <Badge colorScheme={adminActionColor(action.action)} textTransform="none">
+                  <Td data-card="title">
+                    <Badge colorScheme={adminActionColor(action.action)} textTransform="none" whiteSpace="normal">
                       {adminActionLabel(action.action)}
                     </Badge>
                   </Td>
-                  <Td>
-                    <Text fontSize="sm" fontFamily="mono">
-                      {action.targetId || '-'}
-                    </Text>
+                  <Td data-label="About">{action.about || '—'}</Td>
+                  <Td data-label="By" title={action.adminEmail ?? undefined}>
+                    {action.adminName}
                   </Td>
-                  <Td>
-                    {action.details ? (
-                      <Text fontSize="sm" maxW="300px" isTruncated>
-                        {JSON.stringify(action.details)}
-                      </Text>
-                    ) : (
-                      '-'
-                    )}
+                  <Td data-label="When">
+                    {new Date(action.timestamp).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}
                   </Td>
                 </Tr>
               ))

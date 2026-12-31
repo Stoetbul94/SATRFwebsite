@@ -1,185 +1,233 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import {
-  Box,
-  Grid,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  VStack,
-  HStack,
-  Button,
-  Text,
-  Icon,
-} from '@chakra-ui/react';
-import { FiTarget, FiCalendar, FiUsers, FiUserCheck, FiArrowRight } from 'react-icons/fi';
+import { Box, Button, Flex, Heading, HStack, Text, VStack } from '@chakra-ui/react';
+import { FiCheckCircle } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
-import AdminPageHeader from '@/components/admin/AdminPageHeader';
-import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import AdminLoadError from '@/components/admin/AdminLoadError';
+import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import { useAuth, useProtectedRoute } from '@/contexts/AuthContext';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
-import { useFiringLineEditorPermission } from '@/hooks/useFiringLineEditorPermission';
-import { useProtectedRoute } from '@/contexts/AuthContext';
-import { auth } from '@/lib/firebase';
+import type { AdminHomeData } from '@/lib/adminHome';
+import { getAdminToken } from '@/lib/adminToken';
+import { formatClosingTime } from '@/lib/eventDisplay';
 
-interface DashboardStats {
-  totalUsers: number;
-  totalScores: number;
-  totalEvents: number;
-  pendingMembers: number;
-  recentActivity: number;
+function greeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  return hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-const getToken = async (): Promise<string | null> => {
-  const fresh = await auth.currentUser?.getIdToken().catch(() => null);
-  if (fresh) return fresh;
-  return typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+function attention(count: number): string {
+  if (count === 0) return 'Nothing needs your attention';
+  return count === 1 ? '1 thing needs your attention' : `${count} things need your attention`;
+}
+
+const eventDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+const card = {
+  bg: 'bg.surface',
+  borderWidth: '1px',
+  borderColor: 'border.default',
+  borderRadius: 'lg',
+  boxShadow: 'sm',
+  p: { base: 4, md: 5 },
 };
 
-export default function AdminDashboard() {
+function CardRow({ children, button }: { children: React.ReactNode; button: React.ReactNode }) {
+  return (
+    <Flex
+      {...card}
+      direction={{ base: 'column', sm: 'row' }}
+      align={{ base: 'stretch', sm: 'center' }}
+      justify="space-between"
+      gap={4}
+    >
+      {children}
+      {button}
+    </Flex>
+  );
+}
+
+export default function AdminHome() {
   useProtectedRoute();
+  const { user } = useAuth();
   const { isAdmin, isLoading } = useAdminRoute();
-  const { firingLineEditor } = useFiringLineEditorPermission();
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [home, setHome] = useState<AdminHomeData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchStats = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Not logged in');
-      const response = await fetch('/api/admin/stats', {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await fetch('/api/admin/home', {
+        headers: { Authorization: `Bearer ${await getAdminToken()}` },
       });
-      if (!response.ok) throw new Error('Failed to load statistics');
-      setStats(await response.json());
+      if (!response.ok) throw new Error('Failed to load the start page');
+      setHome(await response.json());
     } catch {
-      setStats(null);
+      setHome(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (isAdmin) void fetchStats();
-  }, [isAdmin, fetchStats]);
+    if (isAdmin) void load();
+  }, [isAdmin, load]);
 
   if (isLoading || loading) {
     return (
       <AdminLayout>
-        <AdminLoadingPanel label="Loading statistics…" />
+        <AdminLoadingPanel label="Loading…" />
       </AdminLayout>
     );
   }
 
   if (!isAdmin) return null;
 
-  const statCards = [
-    { label: 'Pending Members', value: stats?.pendingMembers || 0, icon: FiUserCheck, accent: 'satrf.gold.600', href: '/admin/users?status=pending' },
-    { label: 'Total Members', value: stats?.totalUsers || 0, icon: FiUsers, accent: 'brand', href: '/admin/users' },
-    { label: 'Total Scores', value: stats?.totalScores || 0, icon: FiTarget, accent: 'satrf.green.600', href: '/admin/scores' },
-    { label: 'Total Events', value: stats?.totalEvents || 0, icon: FiCalendar, accent: 'satrf.green.700', href: '/admin/events' },
-  ];
-
-  const quickActions = [
-    { label: 'Approve Members', href: '/admin/users?status=pending', variant: 'satrfGold' as const },
-    { label: 'Import Scores', href: '/admin/scores/import', variant: 'satrfOutline' as const },
-    { label: 'Manage Scores', href: '/admin/scores', variant: 'satrfOutline' as const },
-    { label: 'Create Event', href: '/admin/events', variant: 'satrf' as const },
-    ...(firingLineEditor
-      ? [{ label: 'Manage Firing Line', href: '/admin/firing-line', variant: 'satrfOutline' as const }]
-      : []),
-  ];
-
   return (
     <AdminLayout>
       <Head>
-        <title>Statistics - SATRF Admin</title>
+        <title>Home - SATRF Admin</title>
       </Head>
-
       <AdminPageHeader
-        title="Statistics"
-        subtitle="Overview of members, scores, and events"
+        title={user?.firstName ? `${greeting()}, ${user.firstName}` : greeting()}
+        subtitle={home ? attention(home.tasks.length) : undefined}
       />
 
-      {stats ? (
-        <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4} mb={8}>
-          {statCards.map((card) => (
-            <Link key={card.label} href={card.href}>
-              <Box
-                bg="bg.surface"
-                p={5}
-                borderRadius="lg"
-                borderWidth="1px"
-                borderColor="border.default"
-                boxShadow="sm"
-                _hover={{ borderColor: 'satrf.green.300', boxShadow: 'md' }}
-                transition="box-shadow 0.15s ease, border-color 0.15s ease"
-                cursor="pointer"
-                h="100%"
-              >
-                <Stat>
-                  <HStack justify="space-between" mb={2}>
-                    <StatLabel fontSize="xs" color="text.muted" textTransform="uppercase" letterSpacing="wider">
-                      {card.label}
-                    </StatLabel>
-                    <Box p={2} borderRadius="md" bg="satrf.green.50" color={card.accent}>
-                      <Icon as={card.icon} boxSize={4} />
+      {!home ? (
+        <AdminLoadError what="The start page" onRetry={() => void load()} />
+      ) : (
+        <VStack align="stretch" spacing={8} maxW="960px">
+          <VStack as="ul" align="stretch" spacing={3} listStyleType="none" aria-label="To do">
+            {home.tasks.length === 0 && (
+              <HStack as="li" {...card} spacing={3}>
+                <Box color="satrf.green.600">
+                  <FiCheckCircle size={22} />
+                </Box>
+                <Text>Everything is done. New members, messages and missing scores will show up here.</Text>
+              </HStack>
+            )}
+            {home.tasks.map((task) => (
+              <Box as="li" key={task.id}>
+                <CardRow
+                  button={
+                    <Button
+                      as={Link}
+                      href={task.href}
+                      variant={task.urgent ? 'satrf' : 'satrfOutline'}
+                      aria-label={`${task.button}: ${task.title}`}
+                      flexShrink={0}
+                    >
+                      {task.button}
+                    </Button>
+                  }
+                >
+                  <HStack align="flex-start" spacing={4}>
+                    <Box
+                      aria-hidden
+                      mt={2}
+                      boxSize="10px"
+                      borderRadius="full"
+                      flexShrink={0}
+                      bg={task.urgent ? 'satrf.flagRed' : 'satrf.gold.500'}
+                    />
+                    <Box>
+                      <Text fontWeight="semibold">{task.title}</Text>
+                      <Text fontSize="sm" color="text.muted">
+                        {task.detail}
+                      </Text>
                     </Box>
                   </HStack>
-                  <StatNumber fontSize="2xl" fontWeight="bold" color="text.primary">
-                    {card.value.toLocaleString()}
-                  </StatNumber>
-                  <StatHelpText fontSize="xs" color="text.muted" mb={0}>
-                    View details →
-                  </StatHelpText>
-                </Stat>
+                </CardRow>
               </Box>
-            </Link>
-          ))}
-        </Grid>
-      ) : (
-        <AdminLoadError what="The numbers" onRetry={() => void fetchStats()} />
-      )}
+            ))}
+          </VStack>
 
-      <Box bg="bg.surface" p={6} borderRadius="lg" borderWidth="1px" borderColor="border.default" boxShadow="sm" mb={6}>
-        <Text fontSize="md" fontWeight="semibold" fontFamily="heading" mb={1}>
-          Quick Actions
-        </Text>
-        <Text fontSize="sm" color="text.muted" mb={4}>
-          Common administrative tasks
-        </Text>
-        <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={3}>
-          {quickActions.map((action) => (
-            <Link key={action.label} href={action.href}>
-              <Button w="full" variant={action.variant} size="md" rightIcon={<FiArrowRight />}>
-                {action.label}
+          <Box as="section">
+            <Heading as="h2" size="sm" mb={3}>
+              Next event
+            </Heading>
+            {home.nextEvent ? (
+              <CardRow
+                button={
+                  <Button as={Link} href={`/admin/events/${home.nextEvent.id}`} variant="satrfOutline" flexShrink={0}>
+                    Open event
+                  </Button>
+                }
+              >
+                <Box>
+                  <Text fontWeight="semibold">{home.nextEvent.title}</Text>
+                  <Text fontSize="sm" color="text.muted">
+                    {eventDay(home.nextEvent.date)}
+                    {home.nextEvent.location && `, ${home.nextEvent.location}`}
+                  </Text>
+                  <Text fontSize="sm" color="text.muted">
+                    {home.nextEvent.entries} {home.nextEvent.entries === 1 ? 'entry' : 'entries'}
+                    {home.nextEvent.registrationDeadline &&
+                      `. Closing date: ${formatClosingTime(new Date(home.nextEvent.registrationDeadline))}`}
+                  </Text>
+                </Box>
+              </CardRow>
+            ) : (
+              <CardRow
+                button={
+                  <Button as={Link} href="/admin/events?new=1" variant="satrfOutline" flexShrink={0}>
+                    Create event
+                  </Button>
+                }
+              >
+                <Text>There is no coming event on the website.</Text>
+              </CardRow>
+            )}
+          </Box>
+
+          <Box as="section">
+            <Heading as="h2" size="sm" mb={3}>
+              What happened lately
+            </Heading>
+            <Box {...card}>
+              {home.recent.length === 0 && <Text color="text.muted">Nothing yet.</Text>}
+              <VStack as="ul" align="stretch" spacing={3} listStyleType="none">
+                {home.recent.map((entry) => (
+                  <Box as="li" key={entry.id}>
+                    <Text fontSize="sm">
+                      {entry.text}
+                      {entry.about && (
+                        <Text as="span" fontWeight="semibold">
+                          {`: ${entry.about}`}
+                        </Text>
+                      )}
+                    </Text>
+                    <Text fontSize="xs" color="text.muted">
+                      {entry.admin}, {when(entry.timestamp)}
+                    </Text>
+                  </Box>
+                ))}
+              </VStack>
+              <Button as={Link} href="/admin/audit" variant="link" color="brand" size="sm" mt={4}>
+                See the full history
               </Button>
-            </Link>
-          ))}
-        </Grid>
-      </Box>
+            </Box>
+          </Box>
 
-      <Box bg="bg.surface" p={6} borderRadius="lg" borderWidth="1px" borderColor="border.default" boxShadow="sm">
-        <Text fontSize="md" fontWeight="semibold" fontFamily="heading" mb={1}>
-          Recent Activity
-        </Text>
-        <Text fontSize="sm" color="text.muted" mb={4}>
-          Monitor system events and admin actions
-        </Text>
-        <Box p={5} bg="bg.canvas" borderRadius="md" borderWidth="1px" borderStyle="dashed" borderColor="border.default">
-          <Text color="text.muted" fontSize="sm" textAlign="center">
-            Recent admin actions and system events will appear here.
+          <Text fontSize="sm" color="text.muted">
+            On the website now: {home.totals.members} members, {home.totals.events} events and {home.totals.scores}{' '}
+            scores.
           </Text>
-        </Box>
-        <Link href="/admin/audit">
-          <Button variant="link" color="brand" size="sm" mt={4}>
-            View full audit log →
-          </Button>
-        </Link>
-      </Box>
+        </VStack>
+      )}
     </AdminLayout>
   );
 }

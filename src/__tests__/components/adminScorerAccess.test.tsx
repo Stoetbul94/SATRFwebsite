@@ -35,7 +35,7 @@ beforeEach(() => mockPush.mockReset());
 it('shows a scorer only the score pages', () => {
   open('event_scorer', '/admin/scores');
   expect(screen.getByText('page content')).toBeInTheDocument();
-  expect(screen.getByText('Import Scores')).toBeInTheDocument();
+  expect(screen.getAllByText('Scores')[0]).toBeInTheDocument();
   expect(screen.queryByText('Members')).not.toBeInTheDocument();
   expect(mockPush).not.toHaveBeenCalled();
 });
@@ -54,6 +54,6 @@ it('sends an ordinary member away from the score pages', async () => {
 
 it('shows an admin the whole menu', () => {
   open('admin', '/admin/users');
-  expect(screen.getByText('Members')).toBeInTheDocument();
+  expect(screen.getAllByText('Members')[0]).toBeInTheDocument();
   expect(screen.getByText('page content')).toBeInTheDocument();
 });

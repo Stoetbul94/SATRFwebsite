@@ -14,7 +14,6 @@ import {
   HStack,
   useToast,
   Badge,
-  useColorModeValue,
   Spinner,
   Center,
   Text,
@@ -31,11 +30,12 @@ import {
   FormControl,
   FormLabel,
   Input,
-  IconButton,
 } from '@chakra-ui/react';
 import { FiArrowLeft, FiDownload, FiLink, FiXCircle } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
+import AdminIconActions from '@/components/admin/AdminIconActions';
+import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
@@ -74,8 +74,6 @@ export default function EventRegistrationsAdmin() {
   const router = useRouter();
   const { id } = router.query;
   const toast = useToast();
-  const cardBg = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
 
   const [data, setData] = useState<RegistrationsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -212,7 +210,7 @@ export default function EventRegistrationsAdmin() {
 
   if (authLoading) {
     return (
-      <AdminLayout title="Event Registrations">
+      <AdminLayout title="Entries">
         <Center py={20}>
           <Spinner size="xl" color="satrf.navy" />
         </Center>
@@ -230,7 +228,7 @@ export default function EventRegistrationsAdmin() {
       : `${summary?.total ?? 0} registered`;
 
   return (
-    <AdminLayout title="Event Registrations">
+    <AdminLayout title="Entries">
       <Head>
         <title>{data?.eventTitle || 'Event'} Registrations — SATRF Admin</title>
       </Head>
@@ -263,7 +261,7 @@ export default function EventRegistrationsAdmin() {
           </Text>
           {summary && (
             <Text color="gray.600" mt={1}>
-              {summary.total} registered — {summary.members} members, {summary.guests} guests
+              {summary.members} from members, {summary.guests} from guests
               {data && data.maxParticipants > 0 ? ` · ${capacity}` : ''}
               {' · '}
               {summary.paid} paid, {summary.unpaid} unpaid
@@ -287,13 +285,7 @@ export default function EventRegistrationsAdmin() {
         ) : loadFailed ? (
           <AdminLoadError what="The entries" onRetry={() => void fetchRegistrations()} />
         ) : (
-          <Box
-            bg={cardBg}
-            borderRadius="lg"
-            border="1px"
-            borderColor={borderColor}
-            overflowX="auto"
-          >
+          <AdminTableCard>
             <Table variant="simple" size="sm">
               <Thead>
                 <Tr>
@@ -301,7 +293,7 @@ export default function EventRegistrationsAdmin() {
                   <Th>Email</Th>
                   <Th>Club</Th>
                   <Th>Discipline</Th>
-                  <Th>Registered</Th>
+                  <Th>Entered</Th>
                   <Th>Payment</Th>
                   <Th>Member</Th>
                   <Th>Paid</Th>
@@ -312,23 +304,23 @@ export default function EventRegistrationsAdmin() {
                 {!data?.registrations.length ? (
                   <Tr>
                     <Td colSpan={9} textAlign="center" py={10}>
-                      <Text color="gray.500">No registrations yet</Text>
+                      <Text color="gray.500">No entries yet</Text>
                     </Td>
                   </Tr>
                 ) : (
                   data.registrations.map((reg) => (
                     <Tr key={reg.id}>
-                      <Td fontWeight="medium">{reg.name}</Td>
-                      <Td>{reg.email}</Td>
-                      <Td>{reg.club}</Td>
-                      <Td>
+                      <Td data-card="title" fontWeight="medium">{reg.name}</Td>
+                      <Td data-label="Email">{reg.email}</Td>
+                      <Td data-label="Club">{reg.club}</Td>
+                      <Td data-label="Discipline">
                         {reg.discipline
                           ? disciplinePublicLabel(reg.discipline as Discipline)
                           : '—'}
                       </Td>
-                      <Td whiteSpace="nowrap">{formatDate(reg.createdAt)}</Td>
-                      <Td>{paymentLabel(reg.paymentMethod)}</Td>
-                      <Td>
+                      <Td data-label="Entered" whiteSpace="nowrap">{formatDate(reg.createdAt)}</Td>
+                      <Td data-label="Payment">{paymentLabel(reg.paymentMethod)}</Td>
+                      <Td data-label="Member">
                         {reg.isMember && reg.memberId ? (
                           <Button
                             as={Link}
@@ -343,7 +335,7 @@ export default function EventRegistrationsAdmin() {
                           <Badge colorScheme="gray">Guest</Badge>
                         )}
                       </Td>
-                      <Td>
+                      <Td data-label="Paid">
                         <HStack spacing={2}>
                           <Switch
                             size="sm"
@@ -357,34 +349,36 @@ export default function EventRegistrationsAdmin() {
                           </Badge>
                         </HStack>
                       </Td>
-                      <Td>
-                        <HStack spacing={1}>
-                          {!reg.isMember && (
-                            <IconButton
-                              aria-label="Link to member"
-                              icon={<FiLink />}
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => openLinkModal(reg)}
-                            />
-                          )}
-                          <IconButton
-                            aria-label="Cancel registration"
-                            icon={<FiXCircle />}
-                            size="sm"
-                            variant="ghost"
-                            colorScheme="red"
-                            isDisabled={updatingId === reg.id}
-                            onClick={() => handleCancel(reg)}
-                          />
-                        </HStack>
+                      <Td data-card="actions">
+                        <AdminIconActions
+                          actions={[
+                            ...(reg.isMember
+                              ? []
+                              : [
+                                  {
+                                    label: 'Link to member',
+                                    short: 'Link to member',
+                                    icon: <FiLink />,
+                                    onClick: () => openLinkModal(reg),
+                                  },
+                                ]),
+                            {
+                              label: 'Cancel registration',
+                              short: 'Cancel entry',
+                              icon: <FiXCircle />,
+                              colorScheme: 'red',
+                              isDisabled: updatingId === reg.id,
+                              onClick: () => handleCancel(reg),
+                            },
+                          ]}
+                        />
                       </Td>
                     </Tr>
                   ))
                 )}
               </Tbody>
             </Table>
-          </Box>
+          </AdminTableCard>
         )}
       </VStack>
 

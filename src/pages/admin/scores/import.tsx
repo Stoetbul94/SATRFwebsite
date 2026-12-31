@@ -23,6 +23,7 @@ import FileUploadComponent from '@/components/admin/FileUploadComponent';
 import ManualEntryComponent from '@/components/admin/ManualEntryComponent';
 import PdfImportComponent from '@/components/admin/PdfImportComponent';
 import AdminLayout from '@/components/admin/AdminLayout';
+import AdminScoresTabs from '@/components/admin/AdminScoresTabs';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import { useProtectedRoute } from '@/contexts/AuthContext';
@@ -39,7 +40,7 @@ interface ImportResult {
 }
 
 export default function AdminScoreImport() {
-  const { canScore, isLoading: authLoading } = useAdminRoute({ allowScorer: true });
+  const { isAdmin, canScore, isLoading: authLoading } = useAdminRoute({ allowScorer: true });
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const toast = useToast();
@@ -90,8 +91,8 @@ export default function AdminScoreImport() {
   return (
     <AdminLayout>
       <AdminPageHeader
-        title="Score Import & Entry"
-        subtitle="Upload Excel/CSV files or manually enter scores for matches"
+        title="Add scores"
+        subtitle="Upload an Excel, CSV or PDF file, or type the scores in"
         actions={
           <Link href="/admin/scores/template">
             <Box as="span" fontSize="sm" color="brand" fontWeight="semibold">
@@ -100,6 +101,7 @@ export default function AdminScoreImport() {
           </Link>
         }
       />
+      <AdminScoresTabs isAdmin={isAdmin} />
 
         {importResult && (
           <Alert

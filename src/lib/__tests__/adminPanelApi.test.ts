@@ -1,5 +1,7 @@
 import type { NextApiHandler, NextApiRequest, NextApiResponse } from 'next';
 import audit from '@/pages/api/admin/audit';
+import home from '@/pages/api/admin/home';
+import stats from '@/pages/api/admin/stats';
 import events from '@/pages/api/admin/events';
 import scores from '@/pages/api/admin/scores';
 import scoreById from '@/pages/api/admin/scores/[id]';
@@ -35,6 +37,9 @@ function fakeDb() {
       query(name, [...tests, (d) => d[field] === value], order, max),
     orderBy: (field: string) => query(name, tests, field, max),
     limit: (n: number) => query(name, tests, order, n),
+    count: () => ({
+      get: async () => ({ data: () => ({ count: Object.values(store[name] ?? {}).filter((d) => tests.every((t) => t(d))).length }) }),
+    }),
     get: async () => {
       if (order && tests.length) throw new Error('The query requires an index');
       const ids = Object.keys(store[name] ?? {}).filter((id) => tests.every((t) => t(store[name][id])));
@@ -229,6 +234,43 @@ describe('Audit Log', () => {
     expect(json.actions.map((a: Doc) => a.id)).toEqual(['c', 'a']);
     expect(json.actions[0].adminEmail).toBe('admin@example.test');
     expect((await call(audit, 'admin', 'GET', { query: { action: 'all' } })).json.actions).toHaveLength(3);
+  });
+});
+
+describe('start page and history', () => {
+  beforeEach(() => {
+    store.users.new = { firstName: 'New', lastName: 'Person', status: 'pending', createdAt: '2026-01-01T10:00:00.000Z' };
+    store.contactMessages = {
+      m1: { subject: 'Question', status: 'new', createdAt: '2026-01-02T10:00:00.000Z' },
+      m2: { subject: 'Old', status: 'handled', createdAt: '2026-01-01T10:00:00.000Z' },
+    };
+    store.events = {
+      past: { title: 'Past Match', date: '2026-01-10T00:00:00.000Z', status: 'open' },
+      next: { title: 'Next Match', date: '2999-01-10T00:00:00.000Z', status: 'open', currentParticipants: 3 },
+    };
+    store.scores = { gone: { eventId: 'past', deleted: true } };
+    store.adminActions = {
+      a: { adminId: 'admin', action: 'change_user_role', targetId: 'new', details: { role: 'event_scorer' }, timestamp: '2026-01-02' },
+      b: { adminId: 'gone', action: 'update_event', targetId: 'past', details: { price: 5 }, timestamp: '2026-01-01' },
+    };
+  });
+
+  it('shows what needs doing, the next event and the latest changes', async () => {
+    const { status, json } = await call(home, 'admin', 'GET');
+    expect(status).toBe(200);
+    expect(json.tasks.map((t: Doc) => t.id)).toEqual(['members', 'messages', 'scores-past']);
+    expect(json.nextEvent).toMatchObject({ id: 'next', entries: 3 });
+    expect(json.totals.scores).toBe(0);
+    expect(json.recent.map((r: Doc) => r.about)).toEqual(['New Person, now event scorer', 'Past Match']);
+  });
+
+  it('counts for the menu', async () => {
+    expect((await call(stats, 'admin', 'GET')).json).toEqual({ pendingMembers: 1, newMessages: 1 });
+  });
+
+  it('is for admins only', async () => {
+    expect((await call(home, 'scorer', 'GET')).status).toBe(403);
+    expect((await call(stats, 'scorer', 'GET')).status).toBe(403);
   });
 });
 

@@ -10,7 +10,7 @@ const tabs = [
   { key: 'overview', label: 'Overview', href: (id: string) => `/admin/events/${id}` },
   {
     key: 'registrations',
-    label: 'Registrations',
+    label: 'Entries',
     href: (id: string) => `/admin/events/${id}/registrations`,
   },
   { key: 'documents', label: 'Documents', href: (id: string) => `/admin/events/${id}/documents` },

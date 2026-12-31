@@ -16,7 +16,6 @@ import {
   InputLeftElement,
   useToast,
   Badge,
-  IconButton,
   useColorModeValue,
   Spinner,
   Center,
@@ -31,7 +30,6 @@ import {
   useDisclosure,
   Select,
   VStack,
-  Tooltip,
   Switch,
   FormControl,
   FormLabel,
@@ -40,11 +38,11 @@ import {
 import { FiSearch, FiShield, FiCheck, FiX, FiSlash, FiRotateCcw, FiUsers, FiLink, FiTarget } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import AdminIconActions, { type AdminIconAction } from '@/components/admin/AdminIconActions';
 import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
 import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
-import AdminIconActions from '@/components/admin/AdminIconActions';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useConfirm } from '@/components/admin/useConfirm';
 import LinkResultsDialog, { fetchLinkPreview, type LinkPreview } from '@/components/admin/LinkResultsDialog';
@@ -325,6 +323,53 @@ export default function AdminUsers() {
     );
   };
 
+  const actionsFor = (user: MemberRow, status: string): AdminIconAction[] => [
+    ...(status === 'pending'
+      ? [
+          { label: 'Approve', short: 'Approve', icon: <FiCheck />, variant: 'solid', onClick: () => approve(user) },
+          { label: 'Reject', short: 'Reject', icon: <FiX />, colorScheme: 'red', onClick: () => reject(user) },
+        ]
+      : []),
+    ...(status === 'active'
+      ? [
+          {
+            label: 'View linked scores',
+            short: 'Scores',
+            icon: <FiTarget />,
+            colorScheme: 'blue',
+            onClick: () => openLinkedScoresView(user),
+          },
+          {
+            label: 'Link earlier results',
+            short: 'Link results',
+            icon: <FiLink />,
+            colorScheme: 'teal',
+            onClick: () => openLinkHistory(user),
+          },
+        ]
+      : []),
+    ...(status === 'suspended' || status === 'rejected'
+      ? [
+          {
+            label: 'Reactivate',
+            short: 'Reactivate',
+            icon: <FiRotateCcw />,
+            onClick: () => setStatus(user, 'active'),
+          },
+        ]
+      : []),
+    {
+      label: 'Change role',
+      short: 'Role',
+      icon: <FiShield />,
+      colorScheme: 'blue',
+      onClick: () => handleRoleChange(user),
+    },
+    ...(status === 'active' && user.id !== me?.id
+      ? [{ label: 'Suspend', short: 'Suspend', icon: <FiSlash />, colorScheme: 'orange', onClick: () => suspend(user) }]
+      : []),
+  ];
+
   const pendingCount = useMemo(() => users.filter((u) => statusOf(u) === 'pending').length, [users]);
 
   const filteredUsers = useMemo(() => {
@@ -423,7 +468,7 @@ export default function AdminUsers() {
                 <Th>Membership</Th>
                 <Th>Role</Th>
                 <Th>Status</Th>
-                <Th>Created</Th>
+                <Th>Joined</Th>
                 <Th>Actions</Th>
               </Tr>
             </Thead>
@@ -432,65 +477,17 @@ export default function AdminUsers() {
                 const s = statusOf(user);
                 return (
                   <Tr key={user.id}>
-                    <Td fontWeight="semibold">{user.firstName} {user.lastName}</Td>
-                    <Td>{user.email}</Td>
-                    <Td>{user.club || <Text as="span" color="gray.400">-</Text>}</Td>
-                    <Td>
+                    <Td data-card="title" fontWeight="semibold">{user.firstName} {user.lastName}</Td>
+                    <Td data-label="Email">{user.email}</Td>
+                    <Td data-label="Club">{user.club || <Text as="span" color="gray.400">-</Text>}</Td>
+                    <Td data-label="Membership">
                       <Badge colorScheme="teal" textTransform="capitalize">{user.membershipType || 'N/A'}</Badge>
                     </Td>
-                    <Td>{getRoleBadge(user)}</Td>
-                    <Td><AdminStatusBadge status={s} /></Td>
-                    <Td>{formatIsoDate(user.createdAt)}</Td>
-                    <Td>
-                      <HStack spacing={1}>
-                        {s === 'pending' && (
-                          <>
-                            <Tooltip label="Approve">
-                              <IconButton aria-label="Approve" icon={<FiCheck />} size="sm" colorScheme="green" onClick={() => approve(user)} />
-                            </Tooltip>
-                            <Tooltip label="Reject">
-                              <IconButton aria-label="Reject" icon={<FiX />} size="sm" colorScheme="red" variant="outline" onClick={() => reject(user)} />
-                            </Tooltip>
-                          </>
-                        )}
-                        {s === 'active' && (
-                          <>
-                            <Tooltip label="View linked scores">
-                              <IconButton
-                                aria-label="View linked scores"
-                                icon={<FiTarget />}
-                                size="sm"
-                                colorScheme="blue"
-                                variant="ghost"
-                                onClick={() => openLinkedScoresView(user)}
-                              />
-                            </Tooltip>
-                            <Tooltip label="Link earlier results">
-                              <IconButton
-                                aria-label="Link earlier results"
-                                icon={<FiLink />}
-                                size="sm"
-                                colorScheme="teal"
-                                variant="ghost"
-                                onClick={() => openLinkHistory(user)}
-                              />
-                            </Tooltip>
-                            {user.id !== me?.id && (
-                              <Tooltip label="Suspend">
-                                <IconButton aria-label="Suspend" icon={<FiSlash />} size="sm" colorScheme="orange" variant="ghost" onClick={() => suspend(user)} />
-                              </Tooltip>
-                            )}
-                          </>
-                        )}
-                        {(s === 'suspended' || s === 'rejected') && (
-                          <Tooltip label="Reactivate">
-                            <IconButton aria-label="Reactivate" icon={<FiRotateCcw />} size="sm" colorScheme="green" variant="ghost" onClick={() => setStatus(user, 'active')} />
-                          </Tooltip>
-                        )}
-                        <Tooltip label="Change role">
-                          <IconButton aria-label="Change role" icon={<FiShield />} size="sm" colorScheme="blue" variant="ghost" onClick={() => handleRoleChange(user)} />
-                        </Tooltip>
-                      </HStack>
+                    <Td data-label="Role">{getRoleBadge(user)}</Td>
+                    <Td data-label="Status"><AdminStatusBadge status={s} /></Td>
+                    <Td data-label="Joined">{formatIsoDate(user.createdAt)}</Td>
+                    <Td data-card="actions">
+                      <AdminIconActions actions={actionsFor(user, s)} />
                     </Td>
                   </Tr>
                 );

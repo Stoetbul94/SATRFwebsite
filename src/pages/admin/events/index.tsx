@@ -111,6 +111,14 @@ export default function AdminEvents() {
     fetchEvents();
   }, [isAdmin]);
 
+  // The start page links here with ?new=1 to open the form straight away.
+  useEffect(() => {
+    if (!isAdmin || loading || !router.query.new) return;
+    handleCreate();
+    void router.replace('/admin/events', undefined, { shallow: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, loading, router.query.new]);
+
   const fetchEvents = async () => {
     if (!isAdmin) return;
 
@@ -730,7 +738,7 @@ export default function AdminEvents() {
   if (authLoading || loading) {
     return (
       <AdminLayout>
-        <AdminPageHeader title="Event Management" subtitle="Create, edit, and manage events" />
+        <AdminPageHeader title="Events" subtitle="Create events and see who entered" />
         <AdminTableSkeleton columns={7} />
       </AdminLayout>
     );
@@ -748,8 +756,8 @@ export default function AdminEvents() {
       </Head>
 
       <AdminPageHeader
-        title="Event Management"
-        subtitle="Create, edit, and manage events"
+        title="Events"
+        subtitle="Create events and see who entered"
         actions={
           <Button leftIcon={<FiPlus />} variant="satrf" onClick={handleCreate}>
             Create New Event
@@ -766,7 +774,7 @@ export default function AdminEvents() {
               <Th>Location</Th>
               <Th>Disciplines</Th>
               <Th>Status</Th>
-              <Th>Participants</Th>
+              <Th>Entries</Th>
               <Th>Actions</Th>
             </Tr>
           </Thead>
@@ -795,7 +803,7 @@ export default function AdminEvents() {
             ) : (
               events.map((event) => (
                 <Tr key={event.id}>
-                  <Td>
+                  <Td data-card="title">
                     <HStack spacing={2}>
                       {(event as any).imageUrl && (
                         <Box
@@ -811,47 +819,52 @@ export default function AdminEvents() {
                       <Text fontWeight="semibold">{event.title}</Text>
                     </HStack>
                   </Td>
-                  <Td>{new Date(event.date).toLocaleDateString()}</Td>
-                  <Td>{event.location}</Td>
-                  <Td>
+                  <Td data-label="Date">{new Date(event.date).toLocaleDateString()}</Td>
+                  <Td data-label="Location">{event.location}</Td>
+                  <Td data-label="Disciplines">
                     {parseEventDisciplines(event as unknown as Record<string, unknown>)
                       .map((id) => EVENT_DISCIPLINE_OPTIONS.find((o) => o.id === id)?.shortLabel ?? id)
                       .join(', ') || (event as { type?: string }).type || '—'}
                   </Td>
-                  <Td><AdminStatusBadge status={event.status} /></Td>
-                  <Td>
+                  <Td data-label="Status"><AdminStatusBadge status={event.status} /></Td>
+                  <Td data-label="Entries">
                     {event.currentParticipants || 0}
                     {event.maxParticipants && ` / ${event.maxParticipants}`}
                   </Td>
-                  <Td>
+                  <Td data-card="actions">
                     <AdminIconActions
                       actions={[
                         {
-                          label: 'Event overview',
+                          label: 'Open event',
+                          short: 'Open',
                           icon: <FiCalendar />,
                           onClick: () => router.push(`/admin/events/${event.id}`),
                         },
                         {
-                          label: 'View registrations',
+                          label: 'See entries',
+                          short: 'Entries',
                           icon: <FiUsers />,
                           colorScheme: 'teal',
                           onClick: () => router.push(`/admin/events/${event.id}/registrations`),
                         },
                         {
                           label: 'Documents',
+                          short: 'Documents',
                           icon: <FiFileText />,
                           colorScheme: 'purple',
                           onClick: () => router.push(`/admin/events/${event.id}/documents`),
                         },
-                        { label: 'Edit event', icon: <FiEdit />, onClick: () => handleEdit(event) },
+                        { label: 'Edit event', short: 'Edit', icon: <FiEdit />, onClick: () => handleEdit(event) },
                         {
                           label: 'Archive event',
+                          short: 'Archive',
                           icon: <FiArchive />,
                           colorScheme: 'orange',
                           onClick: () => handleArchive(event.id, event.title),
                         },
                         {
                           label: 'Delete event',
+                          short: 'Delete',
                           icon: <FiTrash2 />,
                           colorScheme: 'red',
                           onClick: () => handleDelete(event.id, event.title),

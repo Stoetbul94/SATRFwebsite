@@ -28,6 +28,7 @@ import {
 import { FiEdit, FiTrash2, FiSearch } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import AdminScoresTabs from '@/components/admin/AdminScoresTabs';
 import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
@@ -167,7 +168,7 @@ export default function AdminScores() {
   if (authLoading) {
     return (
       <AdminLayout>
-        <AdminPageHeader title="Scores" subtitle="Review, edit, and manage submitted scores" />
+        <AdminPageHeader title="Scores" subtitle="Find, check and correct scores" />
         <AdminTableSkeleton columns={11} />
       </AdminLayout>
     );
@@ -182,7 +183,8 @@ export default function AdminScores() {
         <meta name="robots" content="noindex, nofollow" />
       </Head>
 
-      <AdminPageHeader title="Scores" subtitle="Review, edit, and manage submitted scores" />
+      <AdminPageHeader title="Scores" subtitle="Find, check and correct scores" />
+      <AdminScoresTabs isAdmin={isAdmin} />
 
       <Box bg="bg.surface" p={4} borderRadius="lg" borderWidth="1px" borderColor="border.default" mb={4} boxShadow="sm">
         <HStack spacing={4} wrap="wrap">
@@ -198,7 +200,7 @@ export default function AdminScores() {
               />
             </InputGroup>
           </Box>
-          <Select value={disciplineFilter} onChange={(e) => setDisciplineFilter(e.target.value)} w="220px">
+          <Select value={disciplineFilter} onChange={(e) => setDisciplineFilter(e.target.value)} w={{ base: '100%', md: '220px' }}>
             <option value="all">All Disciplines</option>
             {Object.values(DISCIPLINES).map((d) => (
               <option key={d.id} value={d.id}>
@@ -206,12 +208,12 @@ export default function AdminScores() {
               </option>
             ))}
           </Select>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} w="180px">
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} w={{ base: '100%', md: '180px' }}>
             <option value="all">All Status</option>
             <option value="official">Official</option>
             <option value="provisional">Provisional</option>
           </Select>
-          <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value)} w="180px">
+          <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value)} w={{ base: '100%', md: '180px' }}>
             <option value="all">All Links</option>
             <option value="linked">Linked</option>
             <option value="unlinked">Unlinked</option>
@@ -255,11 +257,11 @@ export default function AdminScores() {
             ) : (
               scores.map((score) => (
                 <Tr key={score.id}>
-                  <Td fontWeight="medium">{score.shooterName}</Td>
-                  <Td maxW="180px" isTruncated title={score.eventName}>
+                  <Td data-card="title" fontWeight="medium">{score.shooterName}</Td>
+                  <Td data-label="Event" maxW="180px" isTruncated title={score.eventName}>
                     {score.eventName || '—'}
                   </Td>
-                  <Td>
+                  <Td data-label="Member">
                     {score.linkedMemberName ? (
                       <Text color="teal.600" fontSize="sm" fontWeight="medium">
                         {score.linkedMemberName}
@@ -270,9 +272,9 @@ export default function AdminScores() {
                       </Badge>
                     )}
                   </Td>
-                  <Td>{score.club || '-'}</Td>
-                  <Td>{disciplineLabel(score.discipline)}</Td>
-                  <Td textTransform="capitalize">
+                  <Td data-label="Club">{score.club || '-'}</Td>
+                  <Td data-label="Discipline">{disciplineLabel(score.discipline)}</Td>
+                  <Td data-label="Category" textTransform="capitalize">
                     {score.category}
                     {score.isVeteran && (
                       <Badge ml={1} colorScheme="yellow" fontSize="0.65em">
@@ -280,22 +282,23 @@ export default function AdminScores() {
                       </Badge>
                     )}
                   </Td>
-                  <Td isNumeric fontWeight="semibold">
+                  <Td data-label="Total" isNumeric fontWeight="semibold">
                     {formatScoreTotalDisplay(score)}
                   </Td>
-                  <Td isNumeric>{score.innerTens || 0}</Td>
-                  <Td>
+                  <Td data-label="Inner 10s" isNumeric>{score.innerTens || 0}</Td>
+                  <Td data-label="Status">
                     <AdminStatusBadge status={score.status} />
                   </Td>
-                  <Td>{score.date ? new Date(score.date).toLocaleDateString() : '-'}</Td>
-                  <Td>
+                  <Td data-label="Date">{score.date ? new Date(score.date).toLocaleDateString() : '-'}</Td>
+                  <Td data-card="actions">
                     <AdminIconActions
                       actions={[
-                        { label: 'Edit score', icon: <FiEdit />, onClick: () => handleEdit(score) },
+                        { label: 'Edit score', short: 'Edit', icon: <FiEdit />, onClick: () => handleEdit(score) },
                         ...(isAdmin
                           ? [
                               {
                                 label: 'Delete score',
+                                short: 'Delete',
                                 icon: <FiTrash2 />,
                                 colorScheme: 'red',
                                 onClick: () => handleDelete(score),

@@ -123,7 +123,7 @@ test.describe('Score import — main CI', () => {
     });
 
     await page.goto('/admin/scores/import');
-    await expect(page.getByRole('heading', { name: 'Score Import & Entry' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Add scores' })).toBeVisible();
 
     const uploadEvent = page.getByLabel('Event (links all rows)');
     await expect(uploadEvent.locator('option', { hasText: 'Prone Match 1' })).toHaveCount(1, {

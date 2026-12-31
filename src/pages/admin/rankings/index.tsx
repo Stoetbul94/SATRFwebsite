@@ -18,6 +18,7 @@ import {
 } from '@chakra-ui/react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import AdminScoresTabs from '@/components/admin/AdminScoresTabs';
 import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
@@ -94,6 +95,7 @@ export default function AdminRankings() {
       </Head>
 
       <AdminPageHeader title="Rankings" subtitle="Official rankings by average decimal total" />
+      <AdminScoresTabs isAdmin />
 
       <Box bg="bg.surface" p={4} borderRadius="lg" borderWidth="1px" borderColor="border.default" mb={4} boxShadow="sm">
         <HStack spacing={4} wrap="wrap">
@@ -137,15 +139,15 @@ export default function AdminRankings() {
             <Tbody>
               {rows.map((r) => (
                 <Tr key={`${r.shooterName}-${r.club}-${r.rank}`}>
-                  <Td isNumeric fontWeight="bold">
+                  <Td data-label="Rank" isNumeric fontWeight="bold">
                     {medal(r.rank) ? <Badge colorScheme={medal(r.rank)}>{r.rank}</Badge> : r.rank}
                   </Td>
-                  <Td fontWeight="semibold">{r.shooterName}</Td>
-                  <Td>{r.club || '-'}</Td>
-                  <Td textTransform="capitalize">{r.category}</Td>
-                  <Td isNumeric fontWeight="bold" color="accent">{r.average.toFixed(1)}</Td>
-                  <Td isNumeric>{r.best.toFixed(1)}</Td>
-                  <Td isNumeric>{r.eventCount}</Td>
+                  <Td data-card="title" fontWeight="semibold">{r.shooterName}</Td>
+                  <Td data-label="Club">{r.club || '-'}</Td>
+                  <Td data-label="Category" textTransform="capitalize">{r.category}</Td>
+                  <Td data-label="Average" isNumeric fontWeight="bold" color="accent">{r.average.toFixed(1)}</Td>
+                  <Td data-label="Best" isNumeric>{r.best.toFixed(1)}</Td>
+                  <Td data-label="Events" isNumeric>{r.eventCount}</Td>
                 </Tr>
               ))}
             </Tbody>

@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Head from 'next/head';
+import { Global } from '@emotion/react';
 import {
   Box,
   Flex,
@@ -9,27 +10,29 @@ import {
   HStack,
   Button,
   Badge,
+  Menu,
+  MenuButton,
+  MenuDivider,
+  MenuItem,
+  MenuList,
   Text,
-  Tooltip,
 } from '@chakra-ui/react';
 import {
   FiTarget,
   FiCalendar,
   FiUsers,
-  FiFileText,
+  FiClock,
+  FiHome,
   FiMail,
-  FiUpload,
   FiLogOut,
-  FiTrendingUp,
-  FiBarChart2,
   FiExternalLink,
   FiGrid,
   FiUser,
   FiEdit,
+  FiMoreHorizontal,
 } from 'react-icons/fi';
 import { isAdminAthlete } from '@/lib/userAthlete';
 import FlagStripe from '@/components/brand/FlagStripe';
-import SatrfHorizontalLogo from '@/components/brand/SatrfHorizontalLogo';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
@@ -45,20 +48,20 @@ interface AdminLayoutProps {
   description?: string;
 }
 
-const adminNavItems: {
+interface NavItem {
   href: string;
   label: string;
   icon: IconType;
   requiresFiringLineEditor?: boolean;
-}[] = [
-  { href: '/admin/dashboard', label: 'Statistics', icon: FiBarChart2 },
+}
+
+const adminNavItems: NavItem[] = [
+  { href: '/admin/dashboard', label: 'Home', icon: FiHome },
   { href: '/admin/users', label: 'Members', icon: FiUsers },
   { href: '/admin/events', label: 'Events', icon: FiCalendar },
   { href: '/admin/scores', label: 'Scores', icon: FiTarget },
-  { href: '/admin/scores/import', label: 'Import Scores', icon: FiUpload },
-  { href: '/admin/rankings', label: 'Rankings', icon: FiTrendingUp },
   { href: '/admin/messages', label: 'Messages', icon: FiMail },
-  { href: '/admin/audit', label: 'Audit Log', icon: FiFileText },
+  { href: '/admin/audit', label: 'History', icon: FiClock },
   {
     href: '/admin/firing-line',
     label: 'Firing Line',
@@ -67,11 +70,166 @@ const adminNavItems: {
   },
 ];
 
+const athleteNavItems: NavItem[] = [
+  { href: '/dashboard', label: 'My Dashboard', icon: FiGrid },
+  { href: '/profile', label: 'My Profile', icon: FiUser },
+];
+
 const getToken = async (): Promise<string | null> => {
   const fresh = await auth.currentUser?.getIdToken().catch(() => null);
   if (fresh) return fresh;
   return typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
 };
+
+function SidebarLink({ item, isActive, waiting = 0 }: { item: NavItem; isActive: boolean; waiting?: number }) {
+  const Icon = item.icon;
+  return (
+    <Flex
+      as={Link}
+      href={item.href}
+      aria-current={isActive ? 'page' : undefined}
+      align="center"
+      justify="space-between"
+      px={3}
+      py={2.5}
+      minH="44px"
+      borderRadius="md"
+      bg={isActive ? 'satrf.green.700' : 'transparent'}
+      color={isActive ? 'white' : 'whiteAlpha.800'}
+      borderLeftWidth="3px"
+      borderLeftColor={isActive ? 'satrf.gold.500' : 'transparent'}
+      _hover={{ bg: isActive ? 'satrf.green.700' : 'satrf.green.800', color: 'white' }}
+      transition="background 0.15s ease, color 0.15s ease"
+    >
+      <HStack spacing={3}>
+        <Icon size={18} aria-hidden />
+        <Text fontSize="sm" fontWeight={isActive ? 'semibold' : 'medium'}>
+          {item.label}
+        </Text>
+      </HStack>
+      {waiting > 0 && <WaitingBadge count={waiting} />}
+    </Flex>
+  );
+}
+
+function WaitingBadge({ count }: { count: number }) {
+  return (
+    <Badge bg="satrf.flagRed" color="white" borderRadius="full" px={2} fontSize="2xs" aria-label={`${count} waiting`}>
+      {count}
+    </Badge>
+  );
+}
+
+/** How many pages fit in the bar next to "More". */
+const BAR_ITEMS = 4;
+
+const barButton = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 1,
+  flex: 1,
+  minH: '60px',
+  fontSize: 'xs',
+  position: 'relative',
+} as const;
+
+function AdminBottomBar({
+  items,
+  moreItems,
+  isActive,
+  waiting,
+  onLogout,
+}: {
+  items: NavItem[];
+  moreItems: NavItem[];
+  isActive: (href: string) => boolean;
+  waiting: Record<string, number>;
+  onLogout: () => void;
+}) {
+  const inMenu = [...items.slice(BAR_ITEMS), ...moreItems];
+  const menuActive = inMenu.some((item) => isActive(item.href));
+  const menuWaiting = inMenu.reduce((sum, item) => sum + (waiting[item.href] ?? 0), 0);
+
+  const badge = (count: number) =>
+    count > 0 && (
+      <Box position="absolute" top={1} left="calc(50% + 6px)">
+        <WaitingBadge count={count} />
+      </Box>
+    );
+
+  return (
+    <>
+      {/* Short messages at the bottom of the screen stay above the bar. */}
+      <Global
+        styles={{
+          '@media (max-width: 47.99em)': { '#chakra-toast-manager-bottom': { marginBottom: '76px !important' } },
+        }}
+      />
+      <Flex
+        as="nav"
+        aria-label="Admin pages"
+        display={{ base: 'flex', md: 'none' }}
+        position="fixed"
+        bottom={0}
+        left={0}
+        right={0}
+        zIndex="docked"
+        bg="satrf.green.900"
+        pb="env(safe-area-inset-bottom)"
+      >
+        {items.slice(0, BAR_ITEMS).map((item) => {
+          const active = isActive(item.href);
+          return (
+            <Box
+              key={item.href}
+              as={Link}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              color={active ? 'satrf.gold.400' : 'whiteAlpha.900'}
+              fontWeight={active ? 'bold' : 'medium'}
+              {...barButton}
+            >
+              <item.icon size={20} aria-hidden />
+              {item.label}
+              {badge(waiting[item.href] ?? 0)}
+            </Box>
+          );
+        })}
+        <Menu placement="top-end" autoSelect={false}>
+          <MenuButton
+            color={menuActive ? 'satrf.gold.400' : 'whiteAlpha.900'}
+            fontWeight={menuActive ? 'bold' : 'medium'}
+            {...barButton}
+            sx={{ '& > span': { ...barButton, flex: 'none', minH: 0, position: 'static' } }}
+          >
+            <FiMoreHorizontal size={20} aria-hidden />
+            More
+            {badge(menuWaiting)}
+          </MenuButton>
+          <MenuList>
+            {inMenu.map((item) => (
+              <MenuItem key={item.href} as={Link} href={item.href} icon={<item.icon size={18} />} minH="48px">
+                <HStack justify="space-between">
+                  <span>{item.label}</span>
+                  {(waiting[item.href] ?? 0) > 0 && <WaitingBadge count={waiting[item.href]} />}
+                </HStack>
+              </MenuItem>
+            ))}
+            {inMenu.length > 0 && <MenuDivider />}
+            <MenuItem as="a" href="/" target="_blank" icon={<FiExternalLink size={18} />} minH="48px">
+              View the website
+            </MenuItem>
+            <MenuItem icon={<FiLogOut size={18} />} minH="48px" onClick={onLogout}>
+              Log out
+            </MenuItem>
+          </MenuList>
+        </Menu>
+      </Flex>
+    </>
+  );
+}
 
 export default function AdminLayout({ children, title, description }: AdminLayoutProps) {
   const router = useRouter();
@@ -79,7 +237,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
   const isScorePage = router.pathname.startsWith('/admin/scores');
   const { isAdmin, canScore, isLoading } = useAdminRoute({ allowScorer: isScorePage });
   const { firingLineEditor } = useFiringLineEditorPermission();
-  const [pendingMembers, setPendingMembers] = useState(0);
+  const [waiting, setWaiting] = useState<Record<string, number>>({});
 
   const visibleNavItems = adminNavItems.filter(
     (item) =>
@@ -97,7 +255,12 @@ export default function AdminLayout({ children, title, description }: AdminLayou
         const res = await fetch('/api/admin/stats', { headers: { Authorization: `Bearer ${token}` } });
         if (!res.ok) return;
         const data = await res.json();
-        if (!cancelled) setPendingMembers(data.pendingMembers || 0);
+        if (!cancelled) {
+          setWaiting({
+            '/admin/users': data.pendingMembers || 0,
+            '/admin/messages': data.newMessages || 0,
+          });
+        }
       } catch {
         /* badge is best-effort */
       }
@@ -117,6 +280,9 @@ export default function AdminLayout({ children, title, description }: AdminLayou
 
   if (!(isAdmin || (isScorePage && canScore))) return null;
 
+  const isActiveItem = (href: string) =>
+    router.pathname.startsWith(href) || (href === '/admin/scores' && router.pathname === '/admin/rankings');
+
   const handleLogout = async () => {
     await logout();
     router.push('/login');
@@ -128,168 +294,68 @@ export default function AdminLayout({ children, title, description }: AdminLayou
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <Flex minH="100vh" bg="bg.canvas">
-        {/* Sidebar */}
+        {/* Sidebar on a computer. Phones get the bar at the bottom. */}
         <Box
           as="nav"
           aria-label="Admin navigation"
-          w={{ base: '72px', md: '300px' }}
+          display={{ base: 'none', md: 'flex' }}
+          flexDirection="column"
+          w="240px"
           bg="satrf.green.900"
           color="whiteAlpha.800"
-          minH="100vh"
+          h="100vh"
+          overflowY="auto"
           position="sticky"
           top={0}
           py={5}
-          px={{ base: 1.5, md: 3 }}
+          px={3}
           flexShrink={0}
           borderRightWidth="1px"
           borderColor="satrf.green.800"
-          display="flex"
-          flexDirection="column"
         >
-          <Box mb={8} px={{ base: 0, md: 1 }} display="flex" justifyContent={{ base: 'center', md: 'stretch' }} w="100%">
-            <Box display={{ base: 'none', md: 'block' }} w="100%">
-              <SatrfHorizontalLogo variant="admin" />
-              <Text fontSize="2xs" color="satrf.gold.400" textTransform="uppercase" letterSpacing="widest" mt={2.5} pl={1}>
-                Admin
-              </Text>
-            </Box>
+          <HStack mb={8} px={1} spacing={3}>
             <Box
               as="img"
-              display={{ base: 'block', md: 'none' }}
               src="/brand/satrf-emblem.png"
-              alt="SATRF"
-              w="52px"
-              h="52px"
+              alt=""
+              boxSize="52px"
               objectFit="contain"
               borderRadius="md"
               bg="white"
               p={1}
-              boxShadow="sm"
             />
-          </Box>
+            <Text fontWeight="bold" fontFamily="heading" color="white">
+              SATRF admin
+            </Text>
+          </HStack>
 
           <VStack align="stretch" spacing={0.5} flex={1}>
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                router.pathname === item.href ||
-                (item.href !== '/admin/dashboard' && router.pathname.startsWith(item.href));
-              const showBadge = item.href === '/admin/users' && pendingMembers > 0;
-
-              const linkContent = (
-                <Flex
-                  align="center"
-                  justify={{ base: 'center', md: 'space-between' }}
-                  px={{ base: 2, md: 3 }}
-                  py={2.5}
-                  borderRadius="md"
-                  bg={isActive ? 'satrf.green.700' : 'transparent'}
-                  color={isActive ? 'white' : 'whiteAlpha.700'}
-                  borderLeftWidth={{ md: '3px' }}
-                  borderLeftColor={isActive ? 'satrf.gold.500' : 'transparent'}
-                  _hover={{
-                    bg: isActive ? 'satrf.green.700' : 'satrf.green.800',
-                    color: 'white',
-                  }}
-                  cursor="pointer"
-                  transition="background 0.15s ease, color 0.15s ease"
-                  minH="44px"
-                >
-                  <HStack spacing={3}>
-                    <Icon size={18} />
-                    <Text display={{ base: 'none', md: 'block' }} fontSize="sm" fontWeight={isActive ? 'semibold' : 'medium'}>
-                      {item.label}
-                    </Text>
-                  </HStack>
-                  {showBadge && (
-                    <Badge
-                      display={{ base: 'none', md: 'flex' }}
-                      bg="satrf.flagRed"
-                      color="white"
-                      borderRadius="full"
-                      px={2}
-                      fontSize="2xs"
-                    >
-                      {pendingMembers}
-                    </Badge>
-                  )}
-                </Flex>
-              );
-
-              return (
-                <Tooltip
-                  key={item.href}
-                  label={item.label}
-                  placement="right"
-                  display={{ base: 'block', md: 'none' }}
-                  openDelay={300}
-                >
-                  <Link href={item.href}>{linkContent}</Link>
-                </Tooltip>
-              );
-            })}
+            {visibleNavItems.map((item) => (
+              <SidebarLink key={item.href} item={item} isActive={isActiveItem(item.href)} waiting={waiting[item.href]} />
+            ))}
           </VStack>
 
           {user && isAdminAthlete(user) && (
             <Box mt="auto" pt={6} borderTopWidth="1px" borderColor="satrf.green.800">
-              <Text
-                display={{ base: 'none', md: 'block' }}
-                fontSize="2xs"
-                color="satrf.gold.400"
-                textTransform="uppercase"
-                letterSpacing="widest"
-                px={3}
-                mb={2}
-              >
+              <Text fontSize="2xs" color="satrf.gold.400" textTransform="uppercase" letterSpacing="widest" px={3} mb={2}>
                 My athlete area
               </Text>
               <VStack align="stretch" spacing={0.5}>
-                {[
-                  { href: '/dashboard', label: 'My Dashboard', icon: FiGrid },
-                  { href: '/profile', label: 'My Profile', icon: FiUser },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const isActive = router.pathname === item.href;
-                  const linkContent = (
-                    <Flex
-                      align="center"
-                      justify={{ base: 'center', md: 'flex-start' }}
-                      px={{ base: 2, md: 3 }}
-                      py={2.5}
-                      borderRadius="md"
-                      bg={isActive ? 'satrf.green.700' : 'transparent'}
-                      color={isActive ? 'white' : 'whiteAlpha.700'}
-                      borderLeftWidth={{ md: '3px' }}
-                      borderLeftColor={isActive ? 'satrf.gold.500' : 'transparent'}
-                      _hover={{ bg: 'satrf.green.800', color: 'white' }}
-                      cursor="pointer"
-                      transition="background 0.15s ease, color 0.15s ease"
-                      minH="44px"
-                    >
-                      <HStack spacing={3}>
-                        <Icon size={18} />
-                        <Text display={{ base: 'none', md: 'block' }} fontSize="sm" fontWeight="medium">
-                          {item.label}
-                        </Text>
-                      </HStack>
-                    </Flex>
-                  );
-                  return (
-                    <Tooltip
-                      key={item.href}
-                      label={item.label}
-                      placement="right"
-                      display={{ base: 'block', md: 'none' }}
-                      openDelay={300}
-                    >
-                      <Link href={item.href}>{linkContent}</Link>
-                    </Tooltip>
-                  );
-                })}
+                {athleteNavItems.map((item) => (
+                  <SidebarLink key={item.href} item={item} isActive={false} />
+                ))}
               </VStack>
             </Box>
           )}
         </Box>
+
+        <AdminBottomBar
+          items={visibleNavItems}
+          moreItems={user && isAdminAthlete(user) ? athleteNavItems : []}
+          isActive={isActiveItem}
+          waiting={waiting}
+          onLogout={handleLogout}
+        />
 
         {/* Main */}
         <Flex direction="column" flex="1" minW={0}>
@@ -297,7 +363,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
             <Flex px={{ base: 4, md: 6 }} py={3} align="center" justify="space-between" gap={3}>
               <Box minW={0}>
                 <Text fontSize="sm" fontWeight="semibold" color="text.primary" fontFamily="heading">
-                  {isAdmin ? 'Admin Dashboard' : 'Event Scorer'}
+                  {isAdmin ? 'Admin' : 'Event scorer'}
                 </Text>
                 {user && (
                   <Text fontSize="xs" color="text.muted" noOfLines={1}>
@@ -305,12 +371,10 @@ export default function AdminLayout({ children, title, description }: AdminLayou
                   </Text>
                 )}
               </Box>
-              <HStack spacing={2} flexShrink={0}>
+              <HStack spacing={2} flexShrink={0} display={{ base: 'none', md: 'flex' }}>
                 <Link href="/" target="_blank">
                   <Button variant="satrfOutline" size="sm" leftIcon={<FiExternalLink />}>
-                    <Box as="span" display={{ base: 'none', sm: 'inline' }}>
-                      View Site
-                    </Box>
+                    View Site
                   </Button>
                 </Link>
                 <Button variant="ghost" size="sm" leftIcon={<FiLogOut />} onClick={handleLogout} color="text.muted">
@@ -323,7 +387,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
             <FlagStripe thickness={3} />
           </Box>
 
-          <Box flex="1" p={{ base: 4, md: 6, lg: 8 }} overflowX="auto">
+          <Box flex="1" p={{ base: 4, md: 6, lg: 8 }} pb={{ base: '100px', md: 8 }} overflowX="auto">
             {(title || description) && (
               <Box mb={6}>
                 {title && (

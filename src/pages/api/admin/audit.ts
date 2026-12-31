@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifyAdminFromToken } from '@/lib/admin';
+import { describeHistory } from '@/lib/adminHistory';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 
 /** How many entries are shown, and how far back a filtered list looks. */
@@ -38,18 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .filter((entry) => !wanted || entry.action === wanted)
       .slice(0, SHOWN);
 
-    const adminIds = Array.from(
-      new Set(entries.map((e) => e.adminId).filter((id): id is string => typeof id === 'string' && id !== ''))
-    );
-    const emails = new Map<string, string | null>();
-    if (adminIds.length > 0) {
-      const adminDocs = await db.getAll(...adminIds.map((id) => db.collection('users').doc(id)));
-      adminDocs.forEach((doc) => emails.set(doc.id, doc.data()?.email ?? null));
-    }
-
-    return res.status(200).json({
-      actions: entries.map((e) => ({ ...e, adminEmail: emails.get(e.adminId as string) ?? null })),
-    });
+    return res.status(200).json({ actions: await describeHistory(db, entries) });
   } catch (error) {
     console.error('Error fetching audit log:', error);
     return res.status(500).json({

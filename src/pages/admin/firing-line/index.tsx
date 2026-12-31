@@ -159,7 +159,7 @@ export default function AdminFiringLineIndex() {
               <Tbody>
                 {insights.map((item) => (
                   <Tr key={item.id}>
-                    <Td>
+                    <Td data-card="title">
                       <Text fontWeight="medium" noOfLines={1}>
                         {item.title}
                       </Text>
@@ -167,15 +167,15 @@ export default function AdminFiringLineIndex() {
                         /insights/{item.slug}
                       </Text>
                     </Td>
-                    <Td>
+                    <Td data-label="Status">
                       <AdminStatusBadge
                         status={item.status === 'published' ? 'active' : 'draft'}
                       />
                     </Td>
-                    <Td>{item.featured ? 'Yes' : '—'}</Td>
-                    <Td>{formatIsoDate(item.publishedAt)}</Td>
-                    <Td>
-                      <HStack spacing={1} justify="flex-end">
+                    <Td data-label="Featured">{item.featured ? 'Yes' : '—'}</Td>
+                    <Td data-label="Published">{formatIsoDate(item.publishedAt)}</Td>
+                    <Td data-card="actions">
+                      <HStack spacing={1} justify={{ base: 'flex-start', md: 'flex-end' }}>
                         {item.status === 'published' && item.slug && (
                           <Button
                             as="a"

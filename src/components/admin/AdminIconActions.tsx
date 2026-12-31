@@ -1,31 +1,40 @@
-import { HStack, IconButton, Tooltip, type IconButtonProps } from '@chakra-ui/react';
+import { Box, Button, HStack, Tooltip, type ButtonProps } from '@chakra-ui/react';
 import type { ReactElement } from 'react';
 
 export interface AdminIconAction {
+  /** Full name, for the tooltip and for screen readers. */
   label: string;
+  /** Short name next to the icon on phones, where there are no tooltips. */
+  short: string;
   icon: ReactElement;
   onClick: () => void;
-  colorScheme?: IconButtonProps['colorScheme'];
-  variant?: IconButtonProps['variant'];
+  colorScheme?: ButtonProps['colorScheme'];
+  variant?: ButtonProps['variant'];
   isDisabled?: boolean;
 }
 
 export default function AdminIconActions({ actions }: { actions: AdminIconAction[] }) {
   return (
-    <HStack spacing={2} justify="flex-end">
+    <HStack spacing={2} wrap={{ base: 'wrap', md: 'nowrap' }}>
       {actions.map((action) => (
         <Tooltip key={action.label} label={action.label} hasArrow openDelay={400}>
-          <IconButton
+          <Button
             aria-label={action.label}
-            icon={action.icon}
+            leftIcon={action.icon}
+            iconSpacing={{ base: 2, md: 0 }}
             size="sm"
+            minW={8}
+            minH={{ base: '40px', md: 8 }}
+            px={{ base: 3, md: 0 }}
             variant={action.variant ?? 'outline'}
             colorScheme={action.colorScheme ?? 'green'}
-            borderColor="border.default"
             onClick={action.onClick}
             isDisabled={action.isDisabled}
-            _hover={{ bg: 'satrf.green.50', borderColor: 'satrf.green.300' }}
-          />
+          >
+            <Box as="span" display={{ base: 'inline', md: 'none' }}>
+              {action.short}
+            </Box>
+          </Button>
         </Tooltip>
       ))}
     </HStack>
