@@ -11,8 +11,12 @@ import {
   VStack,
   HStack,
   Collapse,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
 } from '@chakra-ui/react';
-import { FiMenu, FiX } from 'react-icons/fi';
+import { FiChevronDown, FiMenu, FiX } from 'react-icons/fi';
 import { useAuth } from '../../contexts/AuthContext';
 import FlagStripe from '@/components/brand/FlagStripe';
 import SatrfNavEmblem from '@/components/brand/SatrfNavEmblem';
@@ -23,6 +27,21 @@ const NotificationBell = dynamic(
   () => import('@/components/notifications/NotificationBell'),
   { ssr: false },
 );
+
+const MAIN_LINKS = [
+  { href: '/events', label: 'Events' },
+  { href: '/scores', label: 'Scores' },
+  { href: '/scores/leaderboard', label: 'Leaderboard' },
+  { href: '/coaching', label: 'Coaching' },
+  { href: '/rules', label: 'Rules' },
+];
+
+const MORE_LINKS = [
+  { href: '/toolbox', label: 'Toolbox' },
+  { href: '/about', label: 'About' },
+  { href: '/contact', label: 'Contact' },
+  { href: '/donate', label: 'Donate' },
+];
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
@@ -46,10 +65,10 @@ export default function Navbar() {
   }) => (
     <Link href={href} onClick={onClick}>
       <Text
-        px={3}
+        px={{ base: 3, lg: 2, xl: 3 }}
         py={2}
         rounded="md"
-        fontSize={{ base: 'sm', md: 'md' }}
+        fontSize={{ base: 'sm', md: 'md', lg: 'sm', xl: 'md' }}
         fontWeight="700"
         fontFamily="heading"
         letterSpacing="0.05em"
@@ -72,18 +91,42 @@ export default function Navbar() {
             <SatrfNavEmblem showWordmark />
           </Box>
 
-          <Box display={{ base: 'none', md: 'block' }} flex={1}>
-            <HStack spacing={1} ml={4} justify="center">
-              <NavLink href="/">Home</NavLink>
-              <NavLink href="/events">Events</NavLink>
-              <NavLink href="/scores">Scores</NavLink>
-              <NavLink href="/coaching">Coaching</NavLink>
-              <NavLink href="/scores/leaderboard">Leaderboard</NavLink>
-              <NavLink href="/toolbox">Toolbox</NavLink>
-              <NavLink href="/rules">Rules</NavLink>
-              <NavLink href="/about">About</NavLink>
-              <NavLink href="/contact">Contact</NavLink>
-              <NavLink href="/donate">Donate</NavLink>
+          <Box as="nav" aria-label="Main" display={{ base: 'none', lg: 'block' }} flex={1}>
+            <HStack spacing={{ base: 0, xl: 1 }} justify="center">
+              {MAIN_LINKS.map((link) => (
+                <NavLink key={link.href} href={link.href}>{link.label}</NavLink>
+              ))}
+              <Menu isLazy>
+                <MenuButton
+                  as={Button}
+                  variant="ghost"
+                  px={{ base: 3, lg: 2, xl: 3 }}
+                  fontSize={{ base: 'sm', xl: 'md' }}
+                  fontWeight="700"
+                  fontFamily="heading"
+                  letterSpacing="0.05em"
+                  textTransform="uppercase"
+                  color="whiteAlpha.900"
+                  _hover={{ bg: 'whiteAlpha.200' }}
+                  _active={{ bg: 'whiteAlpha.300' }}
+                  rightIcon={<FiChevronDown />}
+                >
+                  More
+                </MenuButton>
+                <MenuList minW="180px" shadow="lg" borderColor="border.subtle">
+                  {MORE_LINKS.map((link) => (
+                    <MenuItem
+                      key={link.href}
+                      as={Link}
+                      href={link.href}
+                      color="text.primary"
+                      fontWeight="medium"
+                    >
+                      {link.label}
+                    </MenuItem>
+                  ))}
+                </MenuList>
+              </Menu>
             </HStack>
           </Box>
 
@@ -91,7 +134,7 @@ export default function Navbar() {
             {isAuthenticated && user ? (
               <NotificationBell />
             ) : null}
-            <Box display={{ base: 'none', md: 'block' }}>
+            <Box display={{ base: 'none', lg: 'block' }}>
               {isAuthenticated && user ? (
                 <UserNavMenu user={user} onLogout={handleLogout} />
               ) : (
@@ -106,9 +149,10 @@ export default function Navbar() {
               )}
             </Box>
 
-            <Box display={{ base: 'block', md: 'none' }}>
+            <Box display={{ base: 'block', lg: 'none' }}>
               <IconButton
-                aria-label="Toggle mobile menu"
+                aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={isMobileMenuOpen}
                 icon={isMobileMenuOpen ? <FiX /> : <FiMenu />}
                 variant="ghost"
                 color="white"
@@ -122,18 +166,14 @@ export default function Navbar() {
       </Box>
 
       <Collapse in={isMobileMenuOpen} animateOpacity>
-        <Box display={{ base: 'block', md: 'none' }} bg="satrf.green.800" pb={3}>
+        <Box display={{ base: 'block', lg: 'none' }} bg="satrf.green.800" pb={3}>
           <VStack spacing={1} px={2} pt={2} align="stretch">
             <NavLink href="/" onClick={closeMobileMenu}>Home</NavLink>
-            <NavLink href="/events" onClick={closeMobileMenu}>Events</NavLink>
-            <NavLink href="/scores" onClick={closeMobileMenu}>Scores</NavLink>
-            <NavLink href="/coaching" onClick={closeMobileMenu}>Coaching</NavLink>
-            <NavLink href="/scores/leaderboard" onClick={closeMobileMenu}>Leaderboard</NavLink>
-            <NavLink href="/toolbox" onClick={closeMobileMenu}>Toolbox</NavLink>
-            <NavLink href="/rules" onClick={closeMobileMenu}>Rules</NavLink>
-            <NavLink href="/about" onClick={closeMobileMenu}>About</NavLink>
-            <NavLink href="/contact" onClick={closeMobileMenu}>Contact</NavLink>
-            <NavLink href="/donate" onClick={closeMobileMenu}>Donate</NavLink>
+            {[...MAIN_LINKS, ...MORE_LINKS].map((link) => (
+              <NavLink key={link.href} href={link.href} onClick={closeMobileMenu}>
+                {link.label}
+              </NavLink>
+            ))}
 
             {isAuthenticated && user ? (
               <UserNavMenu
