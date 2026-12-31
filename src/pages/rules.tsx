@@ -2,6 +2,7 @@ import Head from 'next/head';
 import type { GetStaticProps } from 'next';
 import Layout from '../components/layout/Layout';
 import PublicPageShell from '@/components/layout/PublicPageShell';
+import LatestRuleChanges from '@/components/rules/LatestRuleChanges';
 import RuleFinder from '@/components/rules/RuleFinder';
 import RuleQuickAnswers from '@/components/rules/RuleQuickAnswers';
 import { RULES_INDEX_META } from '@/data/rulesIndexMeta';
@@ -41,6 +42,7 @@ export default function RulesPage({ fileSizes = {} }: { fileSizes?: Record<strin
         </p>
 
         <RuleFinder>
+          <LatestRuleChanges />
           <RuleQuickAnswers />
         </RuleFinder>
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { issfRuleDocuments } from '@/data/issf-rules';
+import { RULE_CHANGES } from '@/data/ruleChanges';
 import { EQUIPMENT, MATCHES } from '@/data/rulesQuickAnswers';
 import { RULES_INDEX_META } from '@/data/rulesIndexMeta';
 import { groupLibrary } from '@/lib/rulesLibrary';
@@ -16,13 +17,18 @@ const MATCH_TIMES = {
   page: 342,
   proof: ['50m Rifle Prone Men or Women 60 4 1 hour 50 minutes', 'Outdoor:1 hour, 45 minutes'],
 };
+const ZERO_ON_NEXT_PAGE = {
+  rule: '6.17.1.8',
+  page: 267,
+  proof: ['plus an additional two (2) minutes'],
+};
 const SIGHTING = {
   rule: '6.11.1.1',
   page: 244,
   proof: ['allowed 15 minutes Preparation and Sighting Time', 'fire unlimited sighting shots'],
 };
 
-it.each([MATCH_TIMES, SIGHTING, ...MATCHES.map(({ source }) => source), ...EQUIPMENT])(
+it.each([MATCH_TIMES, SIGHTING, ZERO_ON_NEXT_PAGE, ...MATCHES.map(({ source }) => source), ...EQUIPMENT, ...RULE_CHANGES.flatMap(({ changes }) => changes)])(
   'rule $rule on page $page says what the quick answer says',
   ({ page, proof }) => {
     const text = plain(

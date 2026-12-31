@@ -1,18 +1,5 @@
-import Link from 'next/link';
-import { RULES_INDEX_META } from '@/data/rulesIndexMeta';
-import { EQUIPMENT, MATCHES, type RuleSource } from '@/data/rulesQuickAnswers';
-import { ruleViewerHref } from '@/lib/rulesDownloads';
-
-function SourceLink({ rule, page }: RuleSource) {
-  return (
-    <Link
-      href={ruleViewerHref({ pdfUrl: RULES_INDEX_META.currentRulebook.localPath, page, ruleNumber: rule })}
-      className="inline-block py-1 text-sm font-semibold text-satrf-green underline underline-offset-4 hover:text-satrf-navy"
-    >
-      Rule {rule}, page {page}
-    </Link>
-  );
-}
+import RuleSourceLink from '@/components/rules/RuleSourceLink';
+import { EQUIPMENT, MATCHES } from '@/data/rulesQuickAnswers';
 
 export default function RuleQuickAnswers() {
   return (
@@ -36,7 +23,7 @@ export default function RuleQuickAnswers() {
                   </div>
                 ))}
               </dl>
-              <SourceLink {...source} />
+              <RuleSourceLink {...source} />
             </div>
           ))}
         </div>
@@ -52,7 +39,7 @@ export default function RuleQuickAnswers() {
               <dt className="font-bold text-satrf-navy">{item}</dt>
               <dd className="m-0 text-satrf-darkGray">{answer}</dd>
               <dd className="m-0">
-                <SourceLink {...source} />
+                <RuleSourceLink {...source} />
               </dd>
             </div>
           ))}

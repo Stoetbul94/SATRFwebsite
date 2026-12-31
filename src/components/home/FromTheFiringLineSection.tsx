@@ -17,6 +17,7 @@ const TYPE_BADGE_STYLES: Record<FiringLineItem['type'], string> = {
   coaching: 'bg-[#1a365d] text-white',
   event: 'bg-gray-600 text-white',
   notice: 'bg-[#e53e3e] text-white',
+  rules: 'bg-satrf-green text-white',
 };
 
 function CardSkeleton({ featured }: { featured?: boolean }) {

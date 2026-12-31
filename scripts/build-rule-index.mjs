@@ -140,7 +140,8 @@ function isPlausibleRuleNumber(ruleNumber, allowChapters) {
   return first <= allowChapters;
 }
 
-function splitRules(pageText, allowChapters = 11) {
+/** lastRule: the rule that was still going on at the end of the page before. */
+function splitRules(pageText, allowChapters = 11, lastRule) {
   const text = stripRunningHeader(pageText);
   const re = /(\d+\.\d+(?:\.\d+){0,4})\s+/g;
   const hits = [];
@@ -156,6 +157,8 @@ function splitRules(pageText, allowChapters = 11) {
     return text.length > 80 ? [{ ruleNumber: undefined, heading: undefined, text }] : [];
   }
   const chunks = [];
+  const continued = text.slice(0, hits[0].start).trim();
+  if (continued.length >= 40) chunks.push({ ruleNumber: lastRule, heading: undefined, text: continued });
   for (let i = 0; i < hits.length; i++) {
     const end = i + 1 < hits.length ? hits[i + 1].start : text.length;
     const body = text.slice(hits[i].bodyStart, end).trim();
@@ -225,6 +228,7 @@ async function indexPdf(source, options = {}) {
   const to = options.pageTo || pages.length;
   const entries = [];
   let emptyPages = 0;
+  let lastRule;
 
   for (let i = from - 1; i < Math.min(to, pages.length); i++) {
     const raw = pages[i] || '';
@@ -232,7 +236,8 @@ async function indexPdf(source, options = {}) {
       emptyPages += 1;
       continue;
     }
-    const chunks = splitRules(raw, source.allowChapters ?? 11);
+    const chunks = splitRules(raw, source.allowChapters ?? 11, lastRule);
+    lastRule = chunks[chunks.length - 1]?.ruleNumber;
     if (!chunks.length) {
       emptyPages += 1;
       continue;

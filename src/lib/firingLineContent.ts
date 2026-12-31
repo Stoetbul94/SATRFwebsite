@@ -1,6 +1,6 @@
 import type { InsightDocument } from '@/lib/insightsServer';
 
-export type FiringLineContentType = 'article' | 'podcast' | 'coaching' | 'event' | 'notice';
+export type FiringLineContentType = 'article' | 'podcast' | 'coaching' | 'event' | 'notice' | 'rules';
 
 export interface FiringLineItem {
   id: string;
@@ -23,10 +23,21 @@ export const FIRING_LINE_TYPE_LABELS: Record<FiringLineContentType, string> = {
   coaching: 'Coaching Note',
   event: 'Event Update',
   notice: 'Official Notice',
+  rules: 'Rules',
 };
 
 /** Static items not managed via CMS (e.g. Inner Tens podcast, official notices). */
 export const STATIC_FIRING_LINE_ITEMS: FiringLineItem[] = [
+  {
+    id: 'issf-rule-changes-2026',
+    type: 'rules',
+    category: 'ISSF',
+    title: 'ISSF rule changes in 2026',
+    summary: 'What is different for prone and 3-position since the rule books of July and October.',
+    readTime: '2 min read',
+    image: '/images/home-prone-rsa.webp',
+    href: '/rules/changes',
+  },
   {
     id: 'satrf-governance-clarification',
     type: 'notice',
@@ -115,7 +126,7 @@ export function mergeFiringLineItems(
   staticItems: FiringLineItem[] = STATIC_FIRING_LINE_ITEMS
 ): FiringLineItem[] {
   const articles = published.filter((item) => item.type === 'article' || !item.external);
-  const notices = staticItems.filter((item) => item.type === 'notice');
+  const notices = staticItems.filter((item) => item.type === 'notice' || item.type === 'rules');
   const podcast = staticItems.filter((item) => item.type === 'podcast');
   const featured = articles.find((item) => item.featured) ?? articles[0];
   const restArticles = articles.filter((item) => item.id !== featured?.id);
