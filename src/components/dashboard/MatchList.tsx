@@ -30,7 +30,7 @@ function ChangeLabel({ change, isFirst }: Pick<MatchRow, 'change' | 'isFirst'>) 
 
 function positionTotal(block: PositionBlock, score: Score): string {
   const rings =
-    block.integerTotal || block.series.reduce((sum, s) => sum + (s.integer || 0), 0);
+    block.integerTotal || (block.series ?? []).reduce((sum, s) => sum + (s.integer || 0), 0);
   if (qualScoreVariant(score.discipline, score.stage) === 'ringPrimary' && rings > 0) {
     return String(rings);
   }
