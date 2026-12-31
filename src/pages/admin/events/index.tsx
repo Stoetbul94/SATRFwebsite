@@ -64,6 +64,12 @@ import { Event } from '@/lib/api';
 import { getAdminToken } from '@/lib/adminToken';
 import { shrinkImage } from '@/lib/shrinkImage';
 
+function createdMessage(news?: { told: boolean; emailed: number }): string {
+  if (!news?.told) return 'The event is on the website.';
+  if (news.emailed === 0) return 'The event is on the website, and members see it in their notifications.';
+  return `The event is on the website, and ${news.emailed} ${news.emailed === 1 ? 'member was' : 'members were'} emailed.`;
+}
+
 export default function AdminEvents() {
   useProtectedRoute();
   const { isAdmin, isLoading: authLoading } = useAdminRoute();
@@ -103,6 +109,7 @@ export default function AdminEvents() {
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   
+  const [tellMembers, setTellMembers] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -142,6 +149,7 @@ export default function AdminEvents() {
   };
 
   const handleCreate = () => {
+    setTellMembers(true);
     setIsEditMode(false);
     setSelectedEvent(null);
     setFormData({
@@ -546,6 +554,7 @@ export default function AdminEvents() {
             ).toISOString()
           : null,
         mapUrl: formData.mapUrl || null,
+        ...(isEditMode ? {} : { tellMembers }),
       };
 
       if (imageBase64) {
@@ -575,7 +584,7 @@ export default function AdminEvents() {
       clearTimeout(timeoutId);
 
       const responseText = await response.text();
-      let responseData: { error?: string } = {};
+      let responseData: { error?: string; news?: { told: boolean; emailed: number } } = {};
       try {
         responseData = responseText ? JSON.parse(responseText) : {};
       } catch {
@@ -585,9 +594,9 @@ export default function AdminEvents() {
       if (response.ok) {
         toast({
           title: 'Success',
-          description: isEditMode ? 'Event updated successfully' : 'Event created successfully',
+          description: isEditMode ? 'Event updated successfully' : createdMessage(responseData.news),
           status: 'success',
-          duration: 3000,
+          duration: 6000,
         });
         onClose();
         await fetchEvents();
@@ -1254,6 +1263,16 @@ export default function AdminEvents() {
               </FormControl>
             </VStack>
           </ModalBody>
+          {!isEditMode && (
+            <Box px={6} py={3} borderTop="1px" borderColor="gray.200">
+              <Checkbox isChecked={tellMembers} onChange={(e) => setTellMembers(e.target.checked)} colorScheme="green">
+                Tell all members about this event
+              </Checkbox>
+              <Text fontSize="sm" color="gray.600" mt={1}>
+                They are told once, as soon as you save. This is only done for open events that are still to come.
+              </Text>
+            </Box>
+          )}
           <ModalFooter borderTop="1px" borderColor="gray.200" pt={4}>
             <Button 
               variant="ghost" 

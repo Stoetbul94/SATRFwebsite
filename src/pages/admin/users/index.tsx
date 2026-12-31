@@ -197,7 +197,8 @@ export default function AdminUsers() {
         const d = await response.json().catch(() => ({}));
         throw new Error(d.error || 'Failed to update status');
       }
-      const label = status === 'active' ? 'approved' : status;
+      const { emailed } = await response.json().catch(() => ({ emailed: false }));
+      const label = status === 'active' ? (emailed ? 'approved and emailed' : 'approved') : status;
       toast({ title: 'Done', description: `${user.firstName} ${user.lastName} ${label}`, status: 'success', duration: 3000 });
       fetchUsers();
       if (status === 'active') await openLinkHistory(user, true);

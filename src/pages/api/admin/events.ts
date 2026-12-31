@@ -3,6 +3,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { verifyScorerFromToken } from '@/lib/admin';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { uploadEventCoverImage } from '@/lib/eventImageUpload';
+import { tellMembersAboutEvent, toEmailEvent } from '@/lib/newEventNews';
 import {
   buildFirestoreEventData,
   serializeEventDoc,
@@ -111,8 +112,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
       }
 
+      let news = { told: false, emailed: 0 };
+      if (body.tellMembers === true && firestoreData.status === 'open') {
+        try {
+          news = await tellMembersAboutEvent(db, toEmailEvent(docRef.id, firestoreData), userId ?? null);
+        } catch (newsError) {
+          // The event itself is saved, so this is not a failure of the request.
+          console.error('Telling members about the event failed:', newsError);
+        }
+      }
+
       return res.status(201).json({
         success: true,
+        news,
         id: docRef.id,
         message: 'Event created successfully',
         event: saved,

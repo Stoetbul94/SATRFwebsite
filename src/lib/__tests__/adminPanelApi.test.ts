@@ -2,6 +2,8 @@ import type { NextApiHandler, NextApiRequest, NextApiResponse } from 'next';
 import audit from '@/pages/api/admin/audit';
 import home from '@/pages/api/admin/home';
 import stats from '@/pages/api/admin/stats';
+import eventEmails from '@/pages/api/event-emails';
+import register from '@/pages/api/events/[id]/register';
 import events from '@/pages/api/admin/events';
 import scores from '@/pages/api/admin/scores';
 import scoreById from '@/pages/api/admin/scores/[id]';
@@ -74,6 +76,10 @@ function fakeDb() {
 }
 
 const mockUpload = jest.fn();
+jest.mock('@/lib/toolbox/rateLimit', () => ({
+  checkToolboxRateLimit: async () => ({ allowed: true }),
+  getClientIp: () => 'test',
+}));
 jest.mock('@/lib/eventImageUpload', () => ({ uploadEventCoverImage: (...a: unknown[]) => mockUpload(...a) }));
 jest.mock('@/lib/firebaseAdmin', () => ({
   getAdminDb: () => fakeDb(),
@@ -100,6 +106,8 @@ async function call(
   const res = {
     status: (code: number) => ((status = code), res),
     json: (data: unknown) => ((json = data), res),
+    send: (data: unknown) => ((json = data), res),
+    setHeader: () => res,
   } as unknown as NextApiResponse;
   await handler({ method, body, query, headers: { authorization: `Bearer ${who}` } } as unknown as NextApiRequest, res);
   return { status, json };
@@ -271,6 +279,108 @@ describe('start page and history', () => {
   it('is for admins only', async () => {
     expect((await call(home, 'scorer', 'GET')).status).toBe(403);
     expect((await call(stats, 'scorer', 'GET')).status).toBe(403);
+  });
+});
+
+describe('emails', () => {
+  const eventBody = {
+    title: 'Example <Match>',
+    date: '2999-06-01',
+    location: 'Example Range',
+    disciplines: ['prone_50m'],
+    price: 0,
+    status: 'open',
+    imageBase64: 'abc',
+    tellMembers: true,
+  };
+  const realFetch = global.fetch;
+  const mockFetch = jest.fn();
+  const mails = () => mockFetch.mock.calls.flatMap(([, init]) => JSON.parse(init.body));
+
+  beforeEach(() => {
+    // The test browser does not have this yet.
+    AbortSignal.timeout ??= () => new AbortController().signal;
+    process.env.RESEND_API_KEY = 'test';
+    global.fetch = mockFetch as unknown as typeof fetch;
+    mockFetch.mockReset().mockResolvedValue({ ok: true, status: 200 });
+    mockUpload.mockResolvedValue('https://example.test/photo.jpg');
+    store.registrations = {};
+    store.notifications = {};
+    store.users = {
+      admin: { ...store.users.admin },
+      a: { status: 'active', email: 'a@example.test', firstName: 'Ann' },
+      off: { status: 'active', email: 'off@example.test', eventEmails: false },
+      wait: { status: 'pending', email: 'wait@example.test', firstName: 'Wim' },
+    };
+    delete store.users.admin.status;
+  });
+  afterEach(() => {
+    delete process.env.RESEND_API_KEY;
+    global.fetch = realFetch;
+  });
+
+  it('tells active members about a new event, but not those who opted out', async () => {
+    const { status, json } = await call(events, 'admin', 'POST', { body: eventBody });
+    expect(status).toBe(201);
+    expect(json.news).toEqual({ told: true, emailed: 1 });
+    expect(mails().map((m: Doc) => m.to)).toEqual([['a@example.test']]);
+    expect(mails()[0].html).toContain('Example &#60;Match&#62;');
+    expect(Object.values(store.notifications)).toHaveLength(1);
+  });
+
+  it('stays quiet without the tick, for a past event and for a closed event', async () => {
+    for (const change of [{ tellMembers: false }, { date: '2020-01-01' }, { status: 'closed' }]) {
+      const { status, json } = await call(events, 'admin', 'POST', { body: { ...eventBody, ...change } });
+      expect([status, json.news.told]).toEqual([201, false]);
+    }
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(store.notifications).toEqual({});
+  });
+
+  it('keeps the event when the email service fails', async () => {
+    mockFetch.mockRejectedValue(new Error('down'));
+    const { status, json } = await call(events, 'admin', 'POST', { body: eventBody });
+    expect([status, json.news]).toEqual([201, { told: true, emailed: 0 }]);
+  });
+
+  it('sends nothing without a key', async () => {
+    delete process.env.RESEND_API_KEY;
+    expect((await call(events, 'admin', 'POST', { body: eventBody })).json.news).toEqual({ told: true, emailed: 0 });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('emails a member once, on approval', async () => {
+    const approve = () => call(userStatus, 'admin', 'PUT', { query: { id: 'wait' }, body: { status: 'active' } });
+    expect((await approve()).json.emailed).toBe(true);
+    expect(mails()[0]).toMatchObject({ to: ['wait@example.test'], subject: 'Your SATRF account is approved' });
+    expect((await approve()).json.emailed).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms an entry without repeating what the visitor typed', async () => {
+    store.events = {
+      e1: { title: 'Example Match', date: '2999-06-01T00:00:00.000Z', status: 'open', price: 100, eftInstructions: 'Bank 123' },
+    };
+    const body = { name: 'Buy at evil.test', email: 'New@example.test', club: 'Example Club', discipline: 'prone_50m' };
+    const { status } = await call(register, 'x', 'POST', { query: { id: 'e1' }, body });
+    expect(status).toBe(201);
+    expect(mails()).toHaveLength(1);
+    expect(mails()[0].html).toContain('Bank 123');
+    expect(mails()[0].html + mails()[0].text).not.toContain('evil');
+  });
+
+  it('stops event emails only with the right code and only on a click', async () => {
+    const code = 'c'.repeat(48);
+    store.users.a.emailCode = code;
+    const visit = (method: string, sent: string, body?: unknown) =>
+      call(eventEmails, 'x', method, { query: { member: 'a', code: sent }, body });
+    expect((await visit('POST', 'd'.repeat(48))).status).toBe(400);
+    expect((await visit('GET', code)).status).toBe(200);
+    expect(store.users.a.eventEmails).toBeUndefined();
+    await visit('POST', code, { 'List-Unsubscribe': 'One-Click' });
+    expect(store.users.a.eventEmails).toBe(false);
+    await visit('POST', code, { emails: 'on' });
+    expect(store.users.a.eventEmails).toBe(true);
   });
 });
 

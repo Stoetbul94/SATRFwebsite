@@ -1,8 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebaseAdmin';
+import { isEmailEnabled, sendEmails } from '@/lib/email';
+import { entryReceivedEmail } from '@/lib/emailTemplates';
 import { parseEntryFee } from '@/lib/eventDisciplines';
 import { readOptionalEventFields } from '@/lib/eventDocuments/eventFields';
+import { toEmailEvent } from '@/lib/newEventNews';
+import { checkToolboxRateLimit, getClientIp } from '@/lib/toolbox/rateLimit';
 import {
   findDuplicateRegistration,
   isEventRegistrationOpen,
@@ -96,6 +100,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     await syncEventRegistrationCount(db, id);
 
+    await emailEntrant(req, validation.data.email, () =>
+      entryReceivedEmail(toEmailEvent(id, eventData), { method: paymentMethod, eftInstructions })
+    );
+
     return res.status(201).json({
       success: true,
       registrationId: docRef.id,
@@ -112,5 +120,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (error: unknown) {
     console.error('Registration error:', error);
     return res.status(500).json({ error: 'Failed to register. Please try again later.' });
+  }
+}
+
+/** The entry is already saved, so a problem with the email must not show as a failed entry. */
+async function emailEntrant(req: NextApiRequest, to: string, write: () => ReturnType<typeof entryReceivedEmail>) {
+  if (!isEmailEnabled()) return;
+  try {
+    // Anyone can type any address here, so the number of emails per visitor is limited.
+    const rate = await checkToolboxRateLimit(`entry_email_${getClientIp(req)}`);
+    if (rate.allowed) await sendEmails([{ to, ...write() }]);
+  } catch (error) {
+    console.error('Entry email failed:', error instanceof Error ? error.message : 'unknown error');
   }
 }

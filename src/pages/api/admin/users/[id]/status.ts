@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifyAdminFromToken } from '@/lib/admin';
+import { sendEmails } from '@/lib/email';
+import { membershipApprovedEmail } from '@/lib/emailTemplates';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { linkExistingMemberRecord } from '@/lib/memberLink';
 
@@ -45,6 +47,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!userDoc.exists) return res.status(404).json({ error: 'User not found' });
 
     const enabled = status === 'active';
+    // Only for a first approval, not when a suspended member is let back in.
+    const { status: oldStatus, email, firstName } = userDoc.data() ?? {};
+    const welcome =
+      enabled && ['pending', 'rejected'].includes(oldStatus) && email
+        ? { to: email, ...membershipApprovedEmail(firstName || '') }
+        : null;
     const linkMember = enabled && req.body?.linkMember === true;
 
     if (linkMember) {
@@ -84,7 +92,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       timestamp: new Date().toISOString(),
     });
 
-    return res.status(200).json({ success: true, message: `Status set to ${status}` });
+    const emailed = welcome ? await sendEmails([welcome]) : 0;
+
+    return res.status(200).json({ success: true, emailed: emailed > 0, message: `Status set to ${status}` });
   } catch (error: any) {
     console.error('Error updating user status:', error);
     return res.status(500).json({ error: 'Internal server error', details: error.message });
