@@ -21,6 +21,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
+import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { DISCIPLINES, CATEGORIES } from '@/lib/issf';
@@ -40,6 +41,7 @@ export default function AdminRankings() {
   const { isAdmin, isLoading: authLoading } = useAdminRoute();
   const [rows, setRows] = useState<RankRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [discipline, setDiscipline] = useState<string>('prone_50m');
   const [category, setCategory] = useState<string>('all');
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -51,11 +53,14 @@ export default function AdminRankings() {
       const params = new URLSearchParams({ discipline });
       if (category !== 'all') params.append('category', category);
       const res = await fetch(`/api/leaderboard/overall?${params.toString()}`);
+      if (!res.ok) throw new Error('Failed to load rankings');
       const data = await res.json();
       setRows(data.data || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error fetching rankings:', error);
       setRows([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -109,6 +114,8 @@ export default function AdminRankings() {
       <AdminTableCard>
         {loading ? (
           <AdminTableSkeleton columns={7} rows={8} />
+        ) : loadFailed ? (
+          <AdminLoadError what="The rankings" onRetry={() => void fetchRankings()} />
         ) : rows.length === 0 ? (
           <AdminEmptyState
             title="No ranked results"

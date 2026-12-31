@@ -19,6 +19,7 @@ import {
 import { FiArrowLeft, FiEdit } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
+import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
@@ -43,22 +44,29 @@ export default function AdminEventOverviewPage() {
 
   const [event, setEvent] = useState<SerializedEvent | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchEvent = useCallback(async () => {
     if (!isAdmin || !eventId) return;
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
 
       const response = await fetch(`/api/admin/events/${eventId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      setLoadFailed(false);
+      if (response.status === 404) {
+        setEvent(null);
+        return;
+      }
       if (!response.ok) throw new Error('Failed to load event');
       const data = await response.json();
       setEvent(data.event);
     } catch (error) {
       console.error(error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -102,6 +110,8 @@ export default function AdminEventOverviewPage() {
           <Center py={12}>
             <Spinner color="satrf.navy" />
           </Center>
+        ) : loadFailed ? (
+          <AdminLoadError what="The event" onRetry={() => void fetchEvent()} />
         ) : !event ? (
           <Alert status="error">
             <AlertIcon />

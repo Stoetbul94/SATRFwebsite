@@ -36,6 +36,8 @@ import {
 import { FiArrowLeft, FiDownload, FiExternalLink, FiRefreshCw } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
@@ -77,6 +79,8 @@ export default function AdminEventDocumentsPage() {
 
   const [data, setData] = useState<DocumentsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
@@ -88,20 +92,21 @@ export default function AdminEventDocumentsPage() {
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
 
       const response = await fetch(`/api/admin/events/${eventId}/documents`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) throw new Error('Failed to load documents');
       setData(await response.json());
+      setLoadFailed(false);
     } catch (error) {
       console.error(error);
-      toast({ title: 'Error', description: 'Failed to load documents', status: 'error' });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, eventId, toast]);
+  }, [isAdmin, eventId]);
 
   useEffect(() => {
     void fetchDocuments();
@@ -228,6 +233,28 @@ export default function AdminEventDocumentsPage() {
   };
 
   const documentAction = async (documentId: string, action: 'publish' | 'archive' | 'delete') => {
+    const ok = await confirm(
+      {
+        publish: {
+          title: 'Publish this document?',
+          message: 'Everyone who visits the website will be able to open it.',
+          confirmLabel: 'Publish',
+        },
+        archive: {
+          title: 'Archive this document?',
+          message: 'It will no longer be shown on the website.',
+          confirmLabel: 'Archive',
+          danger: true,
+        },
+        delete: {
+          title: 'Delete this draft?',
+          message: 'This cannot be undone.',
+          confirmLabel: 'Delete',
+          danger: true,
+        },
+      }[action]
+    );
+    if (!ok) return;
     const token = await getToken();
     if (!token) return;
 
@@ -321,7 +348,7 @@ export default function AdminEventDocumentsPage() {
 
         <Box>
           <Text fontSize="2xl" fontWeight="bold" color="satrf.navy">
-            {data?.eventTitle || 'Loading…'}
+            {data?.eventTitle || (loadFailed ? 'Event' : 'Loading…')}
           </Text>
           <Text color="text.muted" mt={1}>
             Event documents and Call for Entries
@@ -334,6 +361,8 @@ export default function AdminEventDocumentsPage() {
           <Center py={12}>
             <Spinner color="satrf.navy" />
           </Center>
+        ) : loadFailed ? (
+          <AdminLoadError what="The documents" onRetry={() => void fetchDocuments()} />
         ) : (
           <>
             <Box
@@ -688,6 +717,7 @@ export default function AdminEventDocumentsPage() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {confirmDialog}
     </AdminLayout>
   );
 }

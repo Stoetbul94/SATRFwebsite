@@ -53,11 +53,7 @@ export function getUserRole(userData: UserData | null | undefined): 'user' | 'ad
   return 'user';
 }
 
-
-
-
-
-
-
-
-
+/** Admins and event scorers may open the score pages. */
+export function canUserScore(userData: UserData | null | undefined): boolean {
+  return isUserAdmin(userData) || getUserRole(userData) === 'event_scorer';
+}

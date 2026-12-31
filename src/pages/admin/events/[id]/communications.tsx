@@ -24,6 +24,8 @@ import {
 import { FiArrowLeft } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
@@ -47,6 +49,8 @@ export default function AdminEventCommunicationsPage() {
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
 
+  const { confirm, confirmDialog } = useConfirm();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [eventTitle, setEventTitle] = useState('');
   const [notifications, setNotifications] = useState<SerializedNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +75,7 @@ export default function AdminEventCommunicationsPage() {
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
       const response = await fetch(`/api/admin/events/${eventId}/communications`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -79,15 +83,16 @@ export default function AdminEventCommunicationsPage() {
       const data = await response.json();
       setEventTitle(data.eventTitle || '');
       setNotifications(data.notifications || []);
+      setLoadFailed(false);
       setForm((prev) =>
         prev.href ? prev : { ...prev, href: `/events/${eventId}` },
       );
     } catch {
-      toast({ title: 'Failed to load communications', status: 'error' });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, eventId, toast]);
+  }, [isAdmin, eventId]);
 
   useEffect(() => {
     void fetchCommunications();
@@ -121,6 +126,16 @@ export default function AdminEventCommunicationsPage() {
   };
 
   const handlePublish = async () => {
+    if (!form.title.trim() || !form.message.trim()) {
+      toast({ title: 'Please fill in the title and the message first', status: 'warning' });
+      return;
+    }
+    const ok = await confirm({
+      title: 'Send this to all members?',
+      message: `"${form.title.trim()}" will be shown to every registered website user straight away. You cannot take it back.`,
+      confirmLabel: 'Send now',
+    });
+    if (!ok) return;
     const token = await getToken();
     if (!token) return;
     try {
@@ -184,7 +199,7 @@ export default function AdminEventCommunicationsPage() {
 
         <Box>
           <Text fontSize="2xl" fontWeight="bold" color="satrf.navy">
-            {eventTitle || 'Loading…'}
+            {eventTitle || (loadFailed ? 'Event' : 'Loading…')}
           </Text>
           <Text color="text.muted" mt={1}>
             In-app notifications for registered website users
@@ -197,6 +212,8 @@ export default function AdminEventCommunicationsPage() {
           <Center py={12}>
             <Spinner color="satrf.navy" />
           </Center>
+        ) : loadFailed ? (
+          <AdminLoadError what="The notifications" onRetry={() => void fetchCommunications()} />
         ) : (
           <>
             <Box
@@ -335,6 +352,7 @@ export default function AdminEventCommunicationsPage() {
           </>
         )}
       </VStack>
+      {confirmDialog}
     </AdminLayout>
   );
 }

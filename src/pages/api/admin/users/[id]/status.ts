@@ -33,6 +33,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: `status must be one of: ${VALID.join(', ')}` });
   }
 
+  // An admin who suspends their own account cannot log in to undo it.
+  if (id === adminId && status !== 'active') {
+    return res.status(400).json({ error: 'You cannot suspend or reject your own account.' });
+  }
+
   try {
     const db = getAdminDb();
     const userRef = db.collection('users').doc(id);

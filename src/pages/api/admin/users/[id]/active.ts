@@ -29,6 +29,9 @@ export default async function handler(
     if (typeof isActive !== 'boolean') {
       return res.status(400).json({ error: 'Invalid isActive value' });
     }
+    if (id === userId && !isActive) {
+      return res.status(400).json({ error: 'You cannot deactivate your own account.' });
+    }
 
     // Initialize Firebase Admin SDK
     const { initializeApp, getApps, cert, applicationDefault } = await import('firebase-admin/app');

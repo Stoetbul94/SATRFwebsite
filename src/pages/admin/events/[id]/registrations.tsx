@@ -36,6 +36,8 @@ import {
 import { FiArrowLeft, FiLink, FiXCircle } from 'react-icons/fi';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminEventSubNav from '@/components/admin/AdminEventSubNav';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
@@ -74,6 +76,8 @@ export default function EventRegistrationsAdmin() {
 
   const [data, setData] = useState<RegistrationsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [linkTarget, setLinkTarget] = useState<EventRegistration | null>(null);
   const [memberIdInput, setMemberIdInput] = useState('');
@@ -86,7 +90,7 @@ export default function EventRegistrationsAdmin() {
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
 
       const response = await fetch(`/api/admin/events/${eventId}/registrations`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -97,18 +101,14 @@ export default function EventRegistrationsAdmin() {
       }
 
       setData(await response.json());
+      setLoadFailed(false);
     } catch (error) {
       console.error(error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load registrations',
-        status: 'error',
-        duration: 3000,
-      });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, eventId, toast]);
+  }, [isAdmin, eventId]);
 
   useEffect(() => {
     fetchRegistrations();
@@ -150,8 +150,14 @@ export default function EventRegistrationsAdmin() {
     patchRegistration(reg.id, { paid });
   };
 
-  const handleCancel = (reg: EventRegistration) => {
-    if (!confirm(`Cancel registration for ${reg.name}?`)) return;
+  const handleCancel = async (reg: EventRegistration) => {
+    const ok = await confirm({
+      title: `Cancel the entry of ${reg.name}?`,
+      message: 'They will no longer be on the entry list. They do not get a message about it, so please let them know.',
+      confirmLabel: 'Cancel entry',
+      danger: true,
+    });
+    if (!ok) return;
     patchRegistration(reg.id, { status: 'cancelled' });
   };
 
@@ -225,7 +231,7 @@ export default function EventRegistrationsAdmin() {
 
         <Box>
           <Text fontSize="2xl" fontWeight="bold" color="satrf.navy">
-            {data?.eventTitle || 'Loading…'}
+            {data?.eventTitle || (loadFailed ? 'Event' : 'Loading…')}
           </Text>
           {summary && (
             <Text color="gray.600" mt={1}>
@@ -243,6 +249,8 @@ export default function EventRegistrationsAdmin() {
           <Center py={16}>
             <Spinner size="lg" color="satrf.navy" />
           </Center>
+        ) : loadFailed ? (
+          <AdminLoadError what="The entries" onRetry={() => void fetchRegistrations()} />
         ) : (
           <Box
             bg={cardBg}
@@ -375,6 +383,7 @@ export default function EventRegistrationsAdmin() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {confirmDialog}
     </AdminLayout>
   );
 }

@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { verifyAdminFromToken } from '@/lib/admin';
+import { verifyScorerFromToken } from '@/lib/admin';
 import { toIsoString } from '@/lib/firestoreSerialize';
 
 export default async function handler(
@@ -11,8 +11,8 @@ export default async function handler(
     return res.status(401).json({ error: 'Unauthorized: No token provided' });
   }
 
-  const { isAdmin } = await verifyAdminFromToken(token);
-  if (!isAdmin) {
+  const { isAdmin, canScore } = await verifyScorerFromToken(token);
+  if (!canScore) {
     return res.status(403).json({ error: 'Forbidden: Admin access required' });
   }
 
@@ -72,7 +72,20 @@ export default async function handler(
         return dateB - dateA;
       });
 
-      console.log(`Fetched ${users.length} users from Firestore`);
+      // A scorer only needs names and clubs to choose a shooter, never contact details.
+      if (!isAdmin) {
+        const names = (users as Record<string, unknown>[]).map((u) => ({
+          id: u.id,
+          firstName: u.firstName ?? '',
+          lastName: u.lastName ?? '',
+          club: u.club ?? '',
+          membershipType: u.membershipType ?? null,
+          status: u.status ?? null,
+          isActive: u.isActive !== false,
+        }));
+        return res.status(200).json({ users: names });
+      }
+
       return res.status(200).json({ users });
     } catch (error: any) {
       console.error('Error fetching users:', error);

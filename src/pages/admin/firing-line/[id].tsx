@@ -28,6 +28,7 @@ import InsightMarkdown from '@/components/insights/InsightMarkdown';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { useContentEditorRoute } from '@/hooks/useContentEditorRoute';
 import { auth } from '@/lib/firebase';
+import { shrinkImage } from '@/lib/shrinkImage';
 import { slugifyTitle } from '@/lib/insightsServer';
 import type { InsightDocument } from '@/lib/insightsServer';
 
@@ -200,11 +201,6 @@ export default function AdminFiringLineEditor() {
   };
 
   const handleCoverUpload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ title: 'File too large', description: 'Max 5MB', status: 'error', duration: 3000 });
-      return;
-    }
-
     setUploadingCover(true);
     try {
       const idToUse = await ensureDocId();
@@ -213,22 +209,28 @@ export default function AdminFiringLineEditor() {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
 
-      const imageBase64 = await fileToBase64(file);
+      const photo = await shrinkImage(file);
+      const imageBase64 = await fileToBase64(photo);
       const res = await fetch(`/api/admin/insights/${idToUse}/image`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ imageBase64, contentType: file.type }),
+        body: JSON.stringify({ imageBase64, contentType: photo.type }),
       });
 
       if (!res.ok) throw new Error('Upload failed');
       const data = await res.json();
       updateField('coverImageUrl', data.imageUrl);
       toast({ title: 'Cover uploaded', status: 'success', duration: 2500 });
-    } catch {
-      toast({ title: 'Upload failed', status: 'error', duration: 4000 });
+    } catch (error) {
+      toast({
+        title: 'Upload failed',
+        description: error instanceof Error ? error.message : undefined,
+        status: 'error',
+        duration: 6000,
+      });
     } finally {
       setUploadingCover(false);
       if (coverInputRef.current) coverInputRef.current.value = '';
@@ -236,11 +238,6 @@ export default function AdminFiringLineEditor() {
   };
 
   const handleInlineUpload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ title: 'File too large', description: 'Max 5MB', status: 'error', duration: 3000 });
-      return;
-    }
-
     setUploadingInline(true);
     try {
       const idToUse = await ensureDocId();
@@ -249,14 +246,15 @@ export default function AdminFiringLineEditor() {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
 
-      const imageBase64 = await fileToBase64(file);
+      const photo = await shrinkImage(file);
+      const imageBase64 = await fileToBase64(photo);
       const res = await fetch(`/api/admin/insights/${idToUse}/inline-image`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ imageBase64, contentType: file.type }),
+        body: JSON.stringify({ imageBase64, contentType: photo.type }),
       });
 
       if (!res.ok) throw new Error('Upload failed');
@@ -269,8 +267,13 @@ export default function AdminFiringLineEditor() {
         form.bodyMarkdown.slice(0, start) + markdown + form.bodyMarkdown.slice(end);
       updateField('bodyMarkdown', next);
       toast({ title: 'Image inserted into body', status: 'success', duration: 2500 });
-    } catch {
-      toast({ title: 'Upload failed', status: 'error', duration: 4000 });
+    } catch (error) {
+      toast({
+        title: 'Upload failed',
+        description: error instanceof Error ? error.message : undefined,
+        status: 'error',
+        duration: 6000,
+      });
     } finally {
       setUploadingInline(false);
       if (inlineInputRef.current) inlineInputRef.current.value = '';

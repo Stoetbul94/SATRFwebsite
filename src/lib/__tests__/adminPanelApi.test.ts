@@ -1,0 +1,258 @@
+import type { NextApiHandler, NextApiRequest, NextApiResponse } from 'next';
+import audit from '@/pages/api/admin/audit';
+import events from '@/pages/api/admin/events';
+import scores from '@/pages/api/admin/scores';
+import scoreById from '@/pages/api/admin/scores/[id]';
+import scoreImport from '@/pages/api/admin/scores/import';
+import users from '@/pages/api/admin/users';
+import userRole from '@/pages/api/admin/users/[id]/role';
+import userStatus from '@/pages/api/admin/users/[id]/status';
+
+type Doc = Record<string, any>;
+const store: Record<string, Record<string, Doc>> = {};
+let nextId = 0;
+let failCommit = false;
+
+/** A very small copy of Firestore: only what these routes use. */
+function fakeDb() {
+  const snap = (name: string, id: string) => ({
+    id,
+    exists: Boolean(store[name]?.[id]),
+    data: () => store[name]?.[id],
+    ref: ref(name, id),
+  });
+  const ref = (name: string, id: string): any => ({
+    id,
+    name,
+    get: async () => snap(name, id),
+    update: async (data: Doc) => void Object.assign(store[name][id], data),
+    set: async (data: Doc) => void ((store[name] ??= {})[id] = data),
+    delete: async () => void delete store[name][id],
+  });
+  const query = (name: string, tests: ((d: Doc) => boolean)[], order?: string, max = 1e9): any => ({
+    where: (field: string, _op: string, value: unknown) =>
+      query(name, [...tests, (d) => d[field] === value], order, max),
+    orderBy: (field: string) => query(name, tests, field, max),
+    limit: (n: number) => query(name, tests, order, n),
+    get: async () => {
+      if (order && tests.length) throw new Error('The query requires an index');
+      const ids = Object.keys(store[name] ?? {}).filter((id) => tests.every((t) => t(store[name][id])));
+      if (order) ids.sort((a, b) => String(store[name][b][order]).localeCompare(String(store[name][a][order])));
+      const docs = ids.slice(0, max).map((id) => snap(name, id));
+      return { docs, size: docs.length, empty: docs.length === 0 };
+    },
+  });
+  return {
+    collection: (name: string) => ({
+      ...query(name, []),
+      doc: (id = `new${++nextId}`) => ref(name, id),
+      add: async (data: Doc) => {
+        const id = `new${++nextId}`;
+        (store[name] ??= {})[id] = data;
+        return ref(name, id);
+      },
+    }),
+    getAll: async (...refs: any[]) => refs.map((r) => snap(r.name, r.id)),
+    batch: () => {
+      const work: (() => Promise<void>)[] = [];
+      return {
+        set: (r: any, data: Doc) => work.push(() => r.set(data)),
+        update: (r: any, data: Doc) => work.push(() => r.update(data)),
+        commit: async () => {
+          if (failCommit) throw new Error('commit failed');
+          for (const step of work) await step();
+        },
+      };
+    },
+  };
+}
+
+const mockUpload = jest.fn();
+jest.mock('@/lib/eventImageUpload', () => ({ uploadEventCoverImage: (...a: unknown[]) => mockUpload(...a) }));
+jest.mock('@/lib/firebaseAdmin', () => ({
+  getAdminDb: () => fakeDb(),
+  getAdminAuth: () => ({
+    // The test token is simply the user id.
+    verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@example.test` }),
+    updateUser: async () => undefined,
+  }),
+}));
+jest.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
+jest.mock('firebase-admin/firestore', () => ({
+  getFirestore: () => fakeDb(),
+  Timestamp: { now: () => 'now', fromDate: (d: Date) => d },
+}));
+
+async function call(
+  handler: NextApiHandler,
+  who: string,
+  method: string,
+  { body, query = {} }: { body?: unknown; query?: Record<string, string> } = {}
+) {
+  let status = 0;
+  let json: any;
+  const res = {
+    status: (code: number) => ((status = code), res),
+    json: (data: unknown) => ((json = data), res),
+  } as unknown as NextApiResponse;
+  await handler({ method, body, query, headers: { authorization: `Bearer ${who}` } } as unknown as NextApiRequest, res);
+  return { status, json };
+}
+
+const finalScore = (shooterName: string, decimal: number) => ({
+  eventId: 'e1',
+  eventName: 'Example Match',
+  date: '2026-06-01',
+  shooterName,
+  club: 'Example Club',
+  category: 'open',
+  discipline: 'prone_50m',
+  stage: 'prone_final',
+  status: 'provisional',
+  positions: [
+    { position: 'prone', series: [1, 2, 3, 4, 5, 6].map((n) => ({ seriesNumber: n, decimal, integer: 95 })) },
+  ],
+});
+const actions = () => Object.values(store.adminActions ?? {}).map((a) => a.action);
+
+beforeEach(() => {
+  for (const key of Object.keys(store)) delete store[key];
+  failCommit = false;
+  mockUpload.mockReset();
+  store.users = {
+    admin: { role: 'admin', status: 'active', firstName: 'Example', lastName: 'Admin', email: 'admin@example.test' },
+    scorer: { role: 'event_scorer', status: 'active' },
+    oldScorer: { role: 'event_scorer', status: 'suspended', isActive: false },
+    member: { role: 'user', status: 'active', firstName: 'A', lastName: 'B', email: 'b@example.test', phone: '1' },
+  };
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('an admin cannot lock themselves out', () => {
+  it('refuses to suspend, reject or demote yourself', async () => {
+    const self = { query: { id: 'admin' } };
+    for (const status of ['suspended', 'rejected', 'pending']) {
+      expect((await call(userStatus, 'admin', 'PUT', { ...self, body: { status } })).status).toBe(400);
+    }
+    expect((await call(userRole, 'admin', 'PUT', { ...self, body: { role: 'user' } })).status).toBe(400);
+    expect(store.users.admin).toMatchObject({ role: 'admin', status: 'active' });
+  });
+
+  it('still suspends someone else', async () => {
+    const result = await call(userStatus, 'admin', 'PUT', { query: { id: 'member' }, body: { status: 'suspended' } });
+    expect(result.status).toBe(200);
+    expect(store.users.member.status).toBe('suspended');
+  });
+});
+
+describe('what an event scorer may do', () => {
+  it('opens the score list and saves scores', async () => {
+    expect((await call(scores, 'scorer', 'GET')).status).toBe(200);
+    const saved = await call(scores, 'scorer', 'POST', { body: { scores: [finalScore('One', 101)] } });
+    expect(saved.status).toBe(201);
+  });
+
+  it('sees names but no contact details', async () => {
+    const { json } = await call(users, 'scorer', 'GET');
+    expect(json.users).toHaveLength(4);
+    expect(JSON.stringify(json)).not.toMatch(/example\.test|phone/);
+    expect(JSON.stringify((await call(users, 'admin', 'GET')).json)).toMatch(/b@example\.test/);
+  });
+
+  it('cannot delete scores, change events or change members', async () => {
+    store.scores = { s1: { shooterName: 'One' } };
+    expect((await call(scoreById, 'scorer', 'DELETE', { query: { id: 's1' } })).status).toBe(403);
+    expect(store.scores.s1.deleted).toBeUndefined();
+    expect((await call(events, 'scorer', 'POST', { body: {} })).status).toBe(403);
+    expect((await call(userRole, 'scorer', 'PUT', { query: { id: 'scorer' }, body: { role: 'admin' } })).status).toBe(403);
+    expect((await call(audit, 'scorer', 'GET')).status).toBe(403);
+  });
+
+  it('keeps out suspended scorers and ordinary members', async () => {
+    for (const who of ['oldScorer', 'member']) {
+      expect((await call(scores, who, 'GET')).status).toBe(403);
+      expect((await call(users, who, 'GET')).status).toBe(403);
+      expect((await call(scoreImport, who, 'POST', { body: { scores: [finalScore('One', 101)] } })).status).toBe(403);
+    }
+  });
+});
+
+describe('saving scores', () => {
+  const official = (name: string, decimal: number) => ({ ...finalScore(name, decimal), status: 'official' });
+  const live = () => Object.values(store.scores).filter((s) => !s.deleted);
+  const byName = () => Object.fromEntries(live().map((s) => [s.shooterName, s.finalRank]));
+
+  it('gives the right places when shooters are saved one at a time, and logs it', async () => {
+    for (const [name, decimal] of [['One', 100], ['Two', 102], ['Three', 101]] as const) {
+      const saved = await call(scores, 'admin', 'POST', { body: { scores: [official(name, decimal)] } });
+      expect(saved.status).toBe(201);
+    }
+    expect(byName()).toEqual({ Two: 1, Three: 2, One: 3 });
+    expect(actions()).toEqual(['create_score', 'create_score', 'create_score']);
+  });
+
+  it('moves everyone up after a delete', async () => {
+    await call(scoreImport, 'admin', 'POST', {
+      body: { scores: [official('One', 100), official('Two', 102), official('Three', 101)] },
+    });
+    const id = Object.keys(store.scores).find((key) => store.scores[key].shooterName === 'Two')!;
+    expect((await call(scoreById, 'admin', 'DELETE', { query: { id } })).status).toBe(200);
+    expect(byName()).toEqual({ Three: 1, One: 2 });
+    expect(actions()).toEqual(['import_scores', 'delete_score']);
+  });
+
+  it('replaces the older score, and keeps it when saving fails', async () => {
+    await call(scores, 'admin', 'POST', { body: { scores: [official('One', 100)] } });
+    failCommit = true;
+    expect((await call(scores, 'admin', 'POST', { body: { scores: [official('One', 101)] } })).status).toBe(500);
+    expect(live()).toHaveLength(1);
+
+    failCommit = false;
+    const again = await call(scores, 'admin', 'POST', { body: { scores: [official('One', 101)] } });
+    expect(again.json.replaced).toBe(1);
+    expect(live()).toHaveLength(1);
+    expect(live()[0].decimalTotal).toBe(606);
+  });
+});
+
+describe('Audit Log', () => {
+  it('filters by action without a special database index', async () => {
+    store.adminActions = {
+      a: { adminId: 'admin', action: 'create_event', timestamp: '2026-01-01' },
+      b: { adminId: 'gone', action: 'delete_score', timestamp: '2026-01-02' },
+      c: { adminId: 'admin', action: 'create_event', timestamp: '2026-01-03' },
+    };
+    const { status, json } = await call(audit, 'admin', 'GET', { query: { action: 'create_event' } });
+    expect(status).toBe(200);
+    expect(json.actions.map((a: Doc) => a.id)).toEqual(['c', 'a']);
+    expect(json.actions[0].adminEmail).toBe('admin@example.test');
+    expect((await call(audit, 'admin', 'GET', { query: { action: 'all' } })).json.actions).toHaveLength(3);
+  });
+});
+
+describe('creating an event', () => {
+  const body = {
+    title: 'Example Match',
+    date: '2026-06-01',
+    location: 'Example Range',
+    disciplines: ['prone_50m'],
+    price: 0,
+    status: 'open',
+    imageBase64: 'abc',
+    contentType: 'image/jpeg',
+  };
+
+  it('leaves no half-made event behind when the photo fails', async () => {
+    mockUpload.mockRejectedValue(new Error('storage down'));
+    const result = await call(events, 'admin', 'POST', { body });
+    expect(result.status).toBe(502);
+    expect(Object.keys(store.events)).toHaveLength(0);
+  });
+
+  it('creates it when the photo is saved', async () => {
+    mockUpload.mockResolvedValue('https://example.test/photo.jpg');
+    expect((await call(events, 'admin', 'POST', { body })).status).toBe(201);
+    expect(Object.keys(store.events)).toHaveLength(1);
+  });
+});

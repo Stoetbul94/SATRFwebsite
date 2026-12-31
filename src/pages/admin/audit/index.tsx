@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import Head from 'next/head';
 import {
   Box,
@@ -8,10 +8,6 @@ import {
   Tr,
   Th,
   Td,
-  useToast,
-  useColorModeValue,
-  Spinner,
-  Center,
   Text,
   Badge,
   Select,
@@ -22,8 +18,11 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import AdminTableCard from '@/components/admin/AdminTableCard';
 import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
+import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
+import { ADMIN_ACTION_LABELS, adminActionColor, adminActionLabel } from '@/lib/adminActionLabels';
+import { getAdminToken } from '@/lib/adminToken';
 
 interface AdminAction {
   id: string;
@@ -38,81 +37,36 @@ interface AdminAction {
 export default function AdminAudit() {
   useProtectedRoute();
   const { isAdmin, isLoading: authLoading } = useAdminRoute();
-  const toast = useToast();
-  // All useColorModeValue calls must be at the very top, before any other hooks
-  const cardBg = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
-  
   const [actions, setActions] = useState<AdminAction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [actionFilter, setActionFilter] = useState<string>('all');
 
-  useEffect(() => {
-    fetchAuditLog();
-  }, [isAdmin, actionFilter]);
-
-  const fetchAuditLog = async () => {
-    if (!isAdmin) return;
-
+  const fetchAuditLog = useCallback(async () => {
     try {
       setLoading(true);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-      if (!token) return;
+      const token = await getAdminToken();
+      if (!token) throw new Error('Not logged in');
 
-      const params = new URLSearchParams();
-      if (actionFilter !== 'all') {
-        params.append('action', actionFilter);
-      }
-
-      const response = await fetch(`/api/admin/audit?${params.toString()}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+      const response = await fetch(`/api/admin/audit?action=${encodeURIComponent(actionFilter)}`, {
+        headers: { Authorization: `Bearer ${token}` },
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setActions(data.actions || []);
-      } else {
-        toast({
-          title: 'Error',
-          description: 'Failed to fetch audit log',
-          status: 'error',
-          duration: 3000,
-        });
-      }
+      if (!response.ok) throw new Error('Failed to fetch audit log');
+      setActions((await response.json()).actions || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error fetching audit log:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to fetch audit log',
-        status: 'error',
-        duration: 3000,
-      });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, [actionFilter]);
 
-  const getActionBadge = (action: string) => {
-    const colors: Record<string, string> = {
-      create_event: 'green',
-      update_event: 'blue',
-      archive_event: 'orange',
-      update_score: 'blue',
-      delete_score: 'red',
-      change_user_role: 'purple',
-      activate_user: 'green',
-      deactivate_user: 'red',
-    };
-    return (
-      <Badge colorScheme={colors[action] || 'gray'}>
-        {action.replace(/_/g, ' ')}
-      </Badge>
-    );
-  };
+  useEffect(() => {
+    if (isAdmin) void fetchAuditLog();
+  }, [isAdmin, fetchAuditLog]);
 
-  if (authLoading || loading) {
+  if (authLoading) {
     return (
       <AdminLayout>
         <AdminPageHeader title="Audit Log" subtitle="View all admin actions and system events" />
@@ -138,24 +92,28 @@ export default function AdminAudit() {
         <HStack wrap="wrap" spacing={3}>
           <Text fontSize="sm" color="text.muted">Filter by action:</Text>
           <Select
+            aria-label="Filter by action"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            w="250px"
+            w="300px"
+            maxW="100%"
           >
-            <option value="all">All Actions</option>
-            <option value="create_event">Create Event</option>
-            <option value="update_event">Update Event</option>
-            <option value="archive_event">Archive Event</option>
-            <option value="update_score">Update Score</option>
-            <option value="delete_score">Delete Score</option>
-            <option value="change_user_role">Change User Role</option>
-            <option value="activate_user">Activate User</option>
-            <option value="deactivate_user">Deactivate User</option>
+            <option value="all">All actions</option>
+            {Object.entries(ADMIN_ACTION_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </Select>
         </HStack>
       </Box>
 
       <AdminTableCard>
+        {loading ? (
+          <AdminTableSkeleton columns={5} />
+        ) : loadFailed ? (
+          <AdminLoadError what="The Audit Log" onRetry={() => void fetchAuditLog()} />
+        ) : (
         <Table variant="admin" size="sm">
           <Thead>
             <Tr>
@@ -178,7 +136,11 @@ export default function AdminAudit() {
                 <Tr key={action.id}>
                   <Td>{new Date(action.timestamp).toLocaleString()}</Td>
                   <Td>{action.adminEmail || action.adminId}</Td>
-                  <Td>{getActionBadge(action.action)}</Td>
+                  <Td>
+                    <Badge colorScheme={adminActionColor(action.action)} textTransform="none">
+                      {adminActionLabel(action.action)}
+                    </Badge>
+                  </Td>
                   <Td>
                     <Text fontSize="sm" fontFamily="mono">
                       {action.targetId || '-'}
@@ -198,16 +160,8 @@ export default function AdminAudit() {
             )}
           </Tbody>
         </Table>
+        )}
       </AdminTableCard>
     </AdminLayout>
   );
 }
-
-
-
-
-
-
-
-
-

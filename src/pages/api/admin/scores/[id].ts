@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { verifyAdminFromToken } from '@/lib/admin';
+import { verifyScorerFromToken } from '@/lib/admin';
+import { updateFinalPlaces } from '@/lib/finalPlaces';
+import { sanitizeForFirestore } from '@/lib/firestoreSanitize';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { buildScore, validateScoreInput } from '@/lib/issf';
 import {
@@ -9,28 +11,18 @@ import {
 import { enrichScoreInput } from '@/lib/scoreMemberEnrich';
 import type { Score, ScoreInput } from '@/types/scores';
 
-function sanitizeForFirestore<T>(value: T): T {
-  if (value === undefined) return value;
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeForFirestore(item)) as T;
-  }
-  const out: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (val !== undefined) out[key] = sanitizeForFirestore(val);
-  }
-  return out as T;
-}
-
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) {
     return res.status(401).json({ error: 'Unauthorized: No token provided' });
   }
 
-  const { isAdmin, userId } = await verifyAdminFromToken(token);
-  if (!isAdmin) {
+  const { isAdmin, canScore, userId } = await verifyScorerFromToken(token);
+  if (!canScore) {
     return res.status(403).json({ error: 'Forbidden: Admin access required' });
+  }
+  if (req.method === 'DELETE' && !isAdmin) {
+    return res.status(403).json({ error: 'Only an admin can delete a score.' });
   }
 
   const { id } = req.query;
@@ -57,6 +49,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         await scoreRef.update({
           status: body.status,
           updatedAt: new Date().toISOString(),
+        });
+        await db.collection('adminActions').add({
+          adminId: userId,
+          action: 'update_score',
+          targetId: id,
+          details: { shooterName: existing.shooterName, status: body.status },
+          timestamp: new Date().toISOString(),
         });
         return res.status(200).json({ success: true, message: 'Score updated successfully' });
       }
@@ -118,11 +117,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         deletedAt: new Date().toISOString(),
         deletedBy: userId,
       });
+      await updateFinalPlaces(db, [{ score: existing }]).catch((err) =>
+        console.warn('Final places could not be updated after delete:', err),
+      );
 
       await db.collection('adminActions').add({
         adminId: userId,
         action: 'delete_score',
         targetId: id,
+        details: { shooterName: existing.shooterName ?? '', eventName: existing.eventName ?? '' },
         timestamp: new Date().toISOString(),
       });
 

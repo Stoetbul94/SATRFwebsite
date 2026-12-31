@@ -56,10 +56,13 @@ import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
 import AdminIconActions from '@/components/admin/AdminIconActions';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { Event } from '@/lib/api';
-import { auth } from '@/lib/firebase';
+import { getAdminToken } from '@/lib/adminToken';
+import { shrinkImage } from '@/lib/shrinkImage';
 
 export default function AdminEvents() {
   useProtectedRoute();
@@ -69,6 +72,8 @@ export default function AdminEvents() {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [formData, setFormData] = useState({
@@ -111,34 +116,18 @@ export default function AdminEvents() {
 
     try {
       setLoading(true);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-      if (!token) return;
+      const token = await getAdminToken();
+      if (!token) throw new Error('Not logged in');
 
       const response = await fetch('/api/admin/events', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setEvents(data.events || []);
-      } else {
-        toast({
-          title: 'Error',
-          description: 'Failed to fetch events',
-          status: 'error',
-          duration: 3000,
-        });
-      }
+      if (!response.ok) throw new Error('Failed to fetch events');
+      setEvents((await response.json()).events || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error fetching events:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to fetch events',
-        status: 'error',
-        duration: 3000,
-      });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -230,8 +219,6 @@ export default function AdminEvents() {
   };
 
   const handleEdit = (event: Event) => {
-    console.log('[EDIT EVENT] Event data received:', event);
-    
     setIsEditMode(true);
     setSelectedEvent(event);
     
@@ -257,8 +244,6 @@ export default function AdminEvents() {
       mapUrl: (event as any).mapUrl || '',
     };
     
-    console.log('[EDIT EVENT] Form data prepared:', formDataToSet);
-    
     setFormData(formDataToSet);
     setImageFile(null);
     setImagePreview((event as any).imageUrl || null);
@@ -267,13 +252,13 @@ export default function AdminEvents() {
     onOpen();
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const chosen = e.target.files?.[0];
+    if (!chosen) return;
 
     // Validate file type (jpg, png, gif)
     const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'];
-    if (!allowedTypes.includes(file.type)) {
+    if (!allowedTypes.includes(chosen.type)) {
       toast({
         title: 'Invalid file type',
         description: 'Please select a JPG, PNG, or GIF image file',
@@ -287,25 +272,25 @@ export default function AdminEvents() {
       return;
     }
 
-    // Validate file size (max 5MB)
-    const maxSize = 5 * 1024 * 1024; // 5MB
-    if (file.size > maxSize) {
+    // Phone photos are often too big to send, so make them smaller here.
+    let file: File;
+    try {
+      file = await shrinkImage(chosen);
+    } catch (error) {
       toast({
-        title: 'File too large',
-        description: `File size is ${(file.size / 1024 / 1024).toFixed(2)}MB. Please select an image smaller than 5MB`,
+        title: 'This photo cannot be used',
+        description: error instanceof Error ? error.message : 'Please choose another photo.',
         status: 'error',
-        duration: 3000,
+        duration: 7000,
+        isClosable: true,
       });
-      // Reset input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     // Set file and create preview
     setImageFile(file);
-    if (formErrors.image) setFormErrors({ ...formErrors, image: '' });
+    setFormErrors((prev) => ({ ...prev, image: '' }));
     const reader = new FileReader();
     reader.onloadend = () => {
       setImagePreview(reader.result as string);
@@ -372,9 +357,7 @@ export default function AdminEvents() {
       setUploadingImage(true);
       setUploadProgress(15);
 
-      const token =
-        (await auth.currentUser?.getIdToken().catch(() => null)) ||
-        (typeof window !== 'undefined' ? localStorage.getItem('access_token') : null);
+      const token = await getAdminToken();
       if (!token) throw new Error('Please log in again');
 
       const imageBase64 = await fileToBase64(imageFile);
@@ -420,11 +403,9 @@ export default function AdminEvents() {
     }
   };
 
-  const validateForm = (): boolean => {
+  /** Returns the problems by field. No problems means the form can be saved. */
+  const validateForm = (): Record<string, string> => {
     const errors: Record<string, string> = {};
-    
-    // Log form data for debugging
-    console.log('[VALIDATION] Form data:', formData);
     
     if (!formData.title?.trim()) {
       errors.title = 'Title is required';
@@ -463,20 +444,8 @@ export default function AdminEvents() {
       errors.maxParticipants = 'Max participants must be at least 1';
     }
     
-    // Log validation errors for debugging
-    if (Object.keys(errors).length > 0) {
-      console.error('[VALIDATION] Validation errors:', errors);
-      console.error('[VALIDATION] Form data state:', {
-        title: formData.title,
-        date: formData.date,
-        location: formData.location,
-        disciplines: formData.disciplines,
-        maxParticipants: formData.maxParticipants,
-      });
-    }
-    
     setFormErrors(errors);
-    return Object.keys(errors).length === 0;
+    return errors;
   };
 
   const handleSave = async () => {
@@ -485,21 +454,13 @@ export default function AdminEvents() {
       return;
     }
 
-    // Validate form
-    if (!validateForm()) {
-      const errorFields = Object.keys(formErrors);
-      const errorMessages = errorFields.map(field => {
-        const fieldName = field.charAt(0).toUpperCase() + field.slice(1).replace(/([A-Z])/g, ' $1');
-        return `${fieldName}: ${formErrors[field]}`;
-      });
-      
+    const problems = Object.values(validateForm()).map((text) => `${text}.`);
+    if (problems.length > 0) {
       toast({
-        title: 'Validation Error',
-        description: errorMessages.length > 0 
-          ? `Please fix the following errors:\n${errorMessages.join('\n')}`
-          : 'Please fix the errors in the form',
+        title: 'Please check the form',
+        description: problems.join(' '),
         status: 'error',
-        duration: 5000,
+        duration: 7000,
         isClosable: true,
       });
       return;
@@ -509,7 +470,7 @@ export default function AdminEvents() {
     setFormErrors({});
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      const token = await getAdminToken();
       if (!token) {
         toast({
           title: 'Error',
@@ -563,9 +524,10 @@ export default function AdminEvents() {
         disciplines: formData.disciplines,
         type: disciplinesToLegacyType(formData.disciplines),
         imageUrl: imageUrl || undefined,
-        payfastUrl: formData.payfastUrl || undefined,
-        eftInstructions: formData.eftInstructions || undefined,
-        maxParticipants: formData.maxParticipants ? parseInt(formData.maxParticipants) : undefined,
+        // null removes the saved value. Leaving the field out would keep the old one.
+        payfastUrl: formData.payfastUrl.trim() || null,
+        eftInstructions: formData.eftInstructions.trim() || null,
+        maxParticipants: formData.maxParticipants ? parseInt(formData.maxParticipants) : null,
         price: parseFloat(formData.price),
         startTime: formData.startTime || null,
         endTime: formData.endTime || null,
@@ -604,34 +566,15 @@ export default function AdminEvents() {
 
       clearTimeout(timeoutId);
 
-      let responseData;
+      const responseText = await response.text();
+      let responseData: { error?: string } = {};
       try {
-        const responseText = await response.text();
-        console.log('[EVENT CREATE] Raw API response:', responseText);
-        console.log('[EVENT CREATE] Response status:', response.status);
-        
-        if (responseText) {
-          try {
-            responseData = JSON.parse(responseText);
-          } catch (parseError) {
-            // If not JSON, use the text as error message
-            throw new Error(responseText || `HTTP ${response.status}: ${response.statusText}`);
-          }
-        } else {
-          responseData = {};
-        }
-      } catch (parseError: any) {
-        console.error('[EVENT CREATE] Failed to parse response:', parseError);
-        throw new Error(parseError.message || `HTTP ${response.status}: ${response.statusText}`);
+        responseData = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        // Not our own answer, for example a message from the host. The status below decides.
       }
 
-      console.log('[EVENT CREATE] Parsed response data:', responseData);
-
       if (response.ok) {
-        const savedEvent = responseData.event || responseData;
-        const savedEventId = savedEvent?.id || (isEditMode && selectedEvent ? selectedEvent.id : null);
-        
-        
         toast({
           title: 'Success',
           description: isEditMode ? 'Event updated successfully' : 'Event created successfully',
@@ -665,56 +608,39 @@ export default function AdminEvents() {
         setFormErrors({});
         setUploadProgress(0);
       } else {
-        // Log detailed error information
-        console.error('[EVENT CREATE] API Error Response:', {
-          status: response.status,
-          statusText: response.statusText,
-          data: responseData,
-        });
-        
-        const errorMessage = responseData.error || responseData.details || `Failed to save event (${response.status})`;
-        throw new Error(errorMessage);
+        throw new Error(
+          response.status === 413
+            ? 'The photo is too large to send. Please choose a smaller one.'
+            : responseData.error || `The website answered with error ${response.status}. Please try again.`
+        );
       }
     } catch (error: any) {
-      console.error('[EVENT CREATE] Error saving event:', error);
-      console.error('[EVENT CREATE] Error details:', {
-        name: error.name,
-        message: error.message,
-        stack: error.stack,
-      });
-      
-      let errorMessage = 'Failed to save event. Please try again.';
-      
-      if (error.name === 'AbortError') {
-        errorMessage = 'Request timed out. Please check your connection and try again.';
-      } else if (error.message) {
-        errorMessage = error.message;
-      } else if (error.response?.data?.error) {
-        errorMessage = error.response.data.error;
-      }
-      
+      console.error('Error saving event:', error);
+      const timedOut = error?.name === 'AbortError';
       toast({
-        title: 'Error Creating Event',
-        description: errorMessage,
+        title: isEditMode ? 'The changes were not saved' : 'The event was not created',
+        description: timedOut
+          ? 'It took too long, so it may still have been saved. Check the list of events before you try again.'
+          : error?.message || 'Please try again.',
         status: 'error',
-        duration: 7000,
+        duration: 9000,
         isClosable: true,
       });
-      
-      // Also log to console for debugging
-      console.error('[EVENT CREATE] Full error object:', error);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleArchive = async (eventId: string) => {
-    if (!confirm('Are you sure you want to archive this event?')) {
-      return;
-    }
+  const handleArchive = async (eventId: string, title: string) => {
+    const ok = await confirm({
+      title: `Close "${title}"?`,
+      message: 'Members will no longer be able to enter. The event and its results stay on the website, and you can open it again with Edit.',
+      confirmLabel: 'Close event',
+    });
+    if (!ok) return;
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      const token = await getAdminToken();
       if (!token) return;
 
       const response = await fetch(`/api/admin/events/${eventId}`, {
@@ -748,12 +674,16 @@ export default function AdminEvents() {
   };
 
   const handleDelete = async (eventId: string, title: string) => {
-    if (!confirm(`Delete "${title}"? This cannot be undone.`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: `Delete "${title}"?`,
+      message: 'This also deletes all entries for this event. It cannot be undone.',
+      confirmLabel: 'Delete event',
+      danger: true,
+    });
+    if (!ok) return;
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      const token = await getAdminToken();
       if (!token) return;
 
       const response = await fetch(`/api/admin/events/${eventId}`, {
@@ -841,7 +771,13 @@ export default function AdminEvents() {
             </Tr>
           </Thead>
           <Tbody>
-            {events.length === 0 ? (
+            {loadFailed ? (
+              <Tr>
+                <Td colSpan={7} p={0} border={0}>
+                  <AdminLoadError what="The events" onRetry={() => void fetchEvents()} />
+                </Td>
+              </Tr>
+            ) : events.length === 0 ? (
               <Tr>
                 <Td colSpan={7} p={0} border={0}>
                   <AdminEmptyState
@@ -912,7 +848,7 @@ export default function AdminEvents() {
                           label: 'Archive event',
                           icon: <FiArchive />,
                           colorScheme: 'orange',
-                          onClick: () => handleArchive(event.id),
+                          onClick: () => handleArchive(event.id, event.title),
                         },
                         {
                           label: 'Delete event',
@@ -1173,7 +1109,7 @@ export default function AdminEvents() {
               <FormControl isRequired isInvalid={!!formErrors.image}>
                   <FormLabel fontWeight="semibold" mb={2}>Event Photo</FormLabel>
                   <FormHelperText mb={2} fontSize="xs" color="gray.500">
-                    Required. JPG, PNG, or GIF, max 5MB.
+                    Required. JPG, PNG or GIF. Large photos are made smaller automatically.
                   </FormHelperText>
                   <FormErrorMessage mb={2}>{formErrors.image}</FormErrorMessage>
                   {/* Always render the file input so ref is always available */}
@@ -1234,7 +1170,7 @@ export default function AdminEvents() {
                             Click to upload image
                           </Text>
                           <Text fontSize="xs" color="gray.500">
-                            Max 5MB (JPG, PNG, GIF) — required
+                            JPG, PNG or GIF, required
                           </Text>
                         </VStack>
                       </Box>
@@ -1326,6 +1262,7 @@ export default function AdminEvents() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {confirmDialog}
     </AdminLayout>
   );
 }

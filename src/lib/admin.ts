@@ -55,6 +55,29 @@ export async function verifyAdminFromToken(token: string): Promise<AdminVerifica
 }
 
 /**
+ * Who may work with scores: admins, and active members with the event_scorer role.
+ * Use this only on the score routes and on the lists the score forms need.
+ */
+export async function verifyScorerFromToken(
+  token: string
+): Promise<AdminVerificationResult & { canScore: boolean }> {
+  const result = await verifyAdminFromToken(token);
+  if (result.isAdmin) return { ...result, canScore: true };
+  if (!result.userId) return { ...result, canScore: false };
+
+  try {
+    const userDoc = await getAdminDb().collection('users').doc(result.userId).get();
+    const data = userDoc.exists ? userDoc.data() : undefined;
+    const canScore =
+      data?.role === 'event_scorer' && (data.status ?? 'active') === 'active' && data.isActive !== false;
+    return { ...result, canScore, ...(canScore ? { method: 'event-scorer' } : {}) };
+  } catch (error) {
+    console.error('Scorer role lookup failed:', error);
+    return { ...result, canScore: false };
+  }
+}
+
+/**
  * Check if an email is in the ADMIN_EMAILS list. Server-side only.
  * Only pass an email taken from a verified token.
  */

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import {
@@ -34,6 +34,8 @@ import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
 import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
 import AdminIconActions from '@/components/admin/AdminIconActions';
 import ManualEntryComponent from '@/components/admin/ManualEntryComponent';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
@@ -51,14 +53,19 @@ const getToken = async (): Promise<string | null> => {
 
 export default function AdminScores() {
   useProtectedRoute();
-  const { isAdmin, isLoading: authLoading } = useAdminRoute();
+  const { isAdmin, canScore, isLoading: authLoading } = useAdminRoute({ allowScorer: true });
   const router = useRouter();
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [scores, setScores] = useState<AdminScoreRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const latestRequest = useRef(0);
+  const { confirm, confirmDialog } = useConfirm();
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  /** The search text once typing pauses, so not every letter asks the server. */
+  const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [disciplineFilter, setDisciplineFilter] = useState<string>('all');
   const [linkFilter, setLinkFilter] = useState<string>('all');
@@ -69,33 +76,40 @@ export default function AdminScores() {
     if (router.query.status) setStatusFilter(router.query.status as string);
   }, [router.query]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(searchTerm.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
   const fetchScores = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!canScore) return;
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
       const params = new URLSearchParams();
       if (statusFilter !== 'all') params.append('status', statusFilter);
       if (disciplineFilter !== 'all') params.append('discipline', disciplineFilter);
       if (linkFilter !== 'all') params.append('link', linkFilter);
-      if (searchTerm) params.append('search', searchTerm);
+      if (searchQuery) params.append('search', searchQuery);
       const response = await fetch(`/api/admin/scores?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.ok) {
-        const data = await response.json();
-        setScores(data.scores || []);
-      } else {
-        toast({ title: 'Error', description: 'Failed to fetch scores', status: 'error', duration: 3000 });
-      }
+      if (!response.ok) throw new Error('Failed to fetch scores');
+      const data = await response.json();
+      // A slow answer to an older search must not replace the newer one.
+      if (!isLatest()) return;
+      setScores(data.scores || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error fetching scores:', error);
-      toast({ title: 'Error', description: 'Failed to fetch scores', status: 'error', duration: 3000 });
+      if (isLatest()) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [isAdmin, statusFilter, disciplineFilter, linkFilter, searchTerm, toast]);
+  }, [canScore, statusFilter, disciplineFilter, linkFilter, searchQuery]);
 
   useEffect(() => {
     fetchScores();
@@ -122,18 +136,24 @@ export default function AdminScores() {
     toast({ title: 'Error', description: error, status: 'error', duration: 5000 });
   };
 
-  const handleDelete = async (scoreId: string) => {
-    if (!confirm('Delete this score? This cannot be undone.')) return;
+  const handleDelete = async (score: AdminScoreRow) => {
+    const ok = await confirm({
+      title: `Delete the score of ${score.shooterName}?`,
+      message: `${disciplineLabel(score.discipline)}, ${score.eventName || 'no event name'}. The score will be removed from the results and the rankings.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const token = await getToken();
       if (!token) return;
-      const response = await fetch(`/api/admin/scores/${scoreId}`, {
+      const response = await fetch(`/api/admin/scores/${score.id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (response.ok) {
         toast({ title: 'Success', description: 'Score deleted', status: 'success', duration: 3000 });
-        setScores((prev) => prev.filter((s) => s.id !== scoreId));
+        setScores((prev) => prev.filter((s) => s.id !== score.id));
       } else {
         throw new Error('Failed to delete score');
       }
@@ -144,7 +164,7 @@ export default function AdminScores() {
 
   const disciplineLabel = (d: string) => DISCIPLINES[d as keyof typeof DISCIPLINES]?.label || d;
 
-  if (authLoading || loading) {
+  if (authLoading) {
     return (
       <AdminLayout>
         <AdminPageHeader title="Scores" subtitle="Review, edit, and manage submitted scores" />
@@ -153,7 +173,7 @@ export default function AdminScores() {
     );
   }
 
-  if (!isAdmin) return null;
+  if (!canScore) return null;
 
   return (
     <AdminLayout>
@@ -200,7 +220,12 @@ export default function AdminScores() {
       </Box>
 
       <AdminTableCard>
-        <Table variant="admin" size="sm">
+        {loading && (scores.length === 0 || loadFailed) ? (
+          <AdminTableSkeleton columns={11} />
+        ) : loadFailed ? (
+          <AdminLoadError what="The scores" onRetry={() => void fetchScores()} />
+        ) : (
+        <Table opacity={loading ? 0.5 : 1} aria-busy={loading} variant="admin" size="sm">
           <Thead>
             <Tr>
               <Th>Shooter</Th>
@@ -267,12 +292,16 @@ export default function AdminScores() {
                     <AdminIconActions
                       actions={[
                         { label: 'Edit score', icon: <FiEdit />, onClick: () => handleEdit(score) },
-                        {
-                          label: 'Delete score',
-                          icon: <FiTrash2 />,
-                          colorScheme: 'red',
-                          onClick: () => handleDelete(score.id),
-                        },
+                        ...(isAdmin
+                          ? [
+                              {
+                                label: 'Delete score',
+                                icon: <FiTrash2 />,
+                                colorScheme: 'red',
+                                onClick: () => handleDelete(score),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </Td>
@@ -281,6 +310,7 @@ export default function AdminScores() {
             )}
           </Tbody>
         </Table>
+        )}
       </AdminTableCard>
 
       <Modal isOpen={isOpen} onClose={onClose} size="4xl" scrollBehavior="inside">
@@ -305,6 +335,7 @@ export default function AdminScores() {
           </ModalBody>
         </ModalContent>
       </Modal>
+      {confirmDialog}
     </AdminLayout>
   );
 }

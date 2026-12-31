@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import {
@@ -18,6 +18,7 @@ import { FiTarget, FiCalendar, FiUsers, FiUserCheck, FiArrowRight } from 'react-
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
+import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
 import { useFiringLineEditorPermission } from '@/hooks/useFiringLineEditorPermission';
 import { useProtectedRoute } from '@/contexts/AuthContext';
@@ -44,27 +45,26 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const fetchStats = useCallback(async () => {
+    setLoading(true);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Not logged in');
+      const response = await fetch('/api/admin/stats', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error('Failed to load statistics');
+      setStats(await response.json());
+    } catch {
+      setStats(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const token = await getToken();
-        if (!token) return;
-        const response = await fetch('/api/admin/stats', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (response.ok) {
-          setStats(await response.json());
-        } else {
-          setStats({ totalUsers: 0, totalScores: 0, totalEvents: 0, pendingMembers: 0, recentActivity: 0 });
-        }
-      } catch {
-        setStats({ totalUsers: 0, totalScores: 0, totalEvents: 0, pendingMembers: 0, recentActivity: 0 });
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (isAdmin) fetchStats();
-  }, [isAdmin]);
+    if (isAdmin) void fetchStats();
+  }, [isAdmin, fetchStats]);
 
   if (isLoading || loading) {
     return (
@@ -77,14 +77,14 @@ export default function AdminDashboard() {
   if (!isAdmin) return null;
 
   const statCards = [
-    { label: 'Pending Members', value: stats?.pendingMembers || 0, icon: FiUserCheck, accent: 'satrf.gold.600', href: '/admin/users' },
+    { label: 'Pending Members', value: stats?.pendingMembers || 0, icon: FiUserCheck, accent: 'satrf.gold.600', href: '/admin/users?status=pending' },
     { label: 'Total Members', value: stats?.totalUsers || 0, icon: FiUsers, accent: 'brand', href: '/admin/users' },
     { label: 'Total Scores', value: stats?.totalScores || 0, icon: FiTarget, accent: 'satrf.green.600', href: '/admin/scores' },
     { label: 'Total Events', value: stats?.totalEvents || 0, icon: FiCalendar, accent: 'satrf.green.700', href: '/admin/events' },
   ];
 
   const quickActions = [
-    { label: 'Approve Members', href: '/admin/users', variant: 'satrfGold' as const },
+    { label: 'Approve Members', href: '/admin/users?status=pending', variant: 'satrfGold' as const },
     { label: 'Import Scores', href: '/admin/scores/import', variant: 'satrfOutline' as const },
     { label: 'Manage Scores', href: '/admin/scores', variant: 'satrfOutline' as const },
     { label: 'Create Event', href: '/admin/events', variant: 'satrf' as const },
@@ -104,41 +104,45 @@ export default function AdminDashboard() {
         subtitle="Overview of members, scores, and events"
       />
 
-      <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4} mb={8}>
-        {statCards.map((card) => (
-          <Link key={card.label} href={card.href}>
-            <Box
-              bg="bg.surface"
-              p={5}
-              borderRadius="lg"
-              borderWidth="1px"
-              borderColor="border.default"
-              boxShadow="sm"
-              _hover={{ borderColor: 'satrf.green.300', boxShadow: 'md' }}
-              transition="box-shadow 0.15s ease, border-color 0.15s ease"
-              cursor="pointer"
-              h="100%"
-            >
-              <Stat>
-                <HStack justify="space-between" mb={2}>
-                  <StatLabel fontSize="xs" color="text.muted" textTransform="uppercase" letterSpacing="wider">
-                    {card.label}
-                  </StatLabel>
-                  <Box p={2} borderRadius="md" bg="satrf.green.50" color={card.accent}>
-                    <Icon as={card.icon} boxSize={4} />
-                  </Box>
-                </HStack>
-                <StatNumber fontSize="2xl" fontWeight="bold" color="text.primary">
-                  {card.value.toLocaleString()}
-                </StatNumber>
-                <StatHelpText fontSize="xs" color="text.muted" mb={0}>
-                  View details →
-                </StatHelpText>
-              </Stat>
-            </Box>
-          </Link>
-        ))}
-      </Grid>
+      {stats ? (
+        <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={4} mb={8}>
+          {statCards.map((card) => (
+            <Link key={card.label} href={card.href}>
+              <Box
+                bg="bg.surface"
+                p={5}
+                borderRadius="lg"
+                borderWidth="1px"
+                borderColor="border.default"
+                boxShadow="sm"
+                _hover={{ borderColor: 'satrf.green.300', boxShadow: 'md' }}
+                transition="box-shadow 0.15s ease, border-color 0.15s ease"
+                cursor="pointer"
+                h="100%"
+              >
+                <Stat>
+                  <HStack justify="space-between" mb={2}>
+                    <StatLabel fontSize="xs" color="text.muted" textTransform="uppercase" letterSpacing="wider">
+                      {card.label}
+                    </StatLabel>
+                    <Box p={2} borderRadius="md" bg="satrf.green.50" color={card.accent}>
+                      <Icon as={card.icon} boxSize={4} />
+                    </Box>
+                  </HStack>
+                  <StatNumber fontSize="2xl" fontWeight="bold" color="text.primary">
+                    {card.value.toLocaleString()}
+                  </StatNumber>
+                  <StatHelpText fontSize="xs" color="text.muted" mb={0}>
+                    View details →
+                  </StatHelpText>
+                </Stat>
+              </Box>
+            </Link>
+          ))}
+        </Grid>
+      ) : (
+        <AdminLoadError what="The numbers" onRetry={() => void fetchStats()} />
+      )}
 
       <Box bg="bg.surface" p={6} borderRadius="lg" borderWidth="1px" borderColor="border.default" boxShadow="sm" mb={6}>
         <Text fontSize="md" fontWeight="semibold" fontFamily="heading" mb={1}>

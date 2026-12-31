@@ -45,9 +45,11 @@ import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
 import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
 import AdminIconActions from '@/components/admin/AdminIconActions';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import MemberLinkedScoresTable from '@/components/admin/MemberLinkedScoresTable';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
-import { useProtectedRoute } from '@/contexts/AuthContext';
+import { useAuth, useProtectedRoute } from '@/contexts/AuthContext';
 import { auth } from '@/lib/firebase';
 import { UserProfile } from '@/lib/auth';
 import { formatIsoDate } from '@/lib/firestoreSerialize';
@@ -102,7 +104,9 @@ interface LinkedScoresView {
 /** linkCandidateId: an older member record with the same email, not linked yet. */
 type MemberRow = UserProfile & { linkCandidateId?: string };
 
-type StatusFilter = 'pending' | 'active' | 'all';
+type StatusFilter = 'pending' | 'active' | 'suspended' | 'rejected' | 'all';
+
+const STATUS_FILTERS: StatusFilter[] = ['pending', 'active', 'suspended', 'rejected', 'all'];
 
 const getToken = async (): Promise<string | null> => {
   const fresh = await auth.currentUser?.getIdToken().catch(() => null);
@@ -126,7 +130,10 @@ export default function AdminUsers() {
     onOpen: onScoresOpen,
     onClose: onScoresClose,
   } = useDisclosure();
+  const { user: me } = useAuth();
+  const { confirm, confirmDialog } = useConfirm();
   const [users, setUsers] = useState<MemberRow[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [approveUser, setApproveUser] = useState<MemberRow | null>(null);
   const [approving, setApproving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -158,23 +165,25 @@ export default function AdminUsers() {
     }
   }, [router.query.search]);
 
+  useEffect(() => {
+    const s = router.query.status as StatusFilter;
+    if (STATUS_FILTERS.includes(s)) setStatusFilter(s);
+  }, [router.query.status]);
+
   const fetchUsers = async () => {
     try {
       setLoading(true);
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
       const response = await fetch('/api/admin/users', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.ok) {
-        const data = await response.json();
-        setUsers(data.users || []);
-      } else {
-        toast({ title: 'Error', description: 'Failed to fetch users', status: 'error', duration: 3000 });
-      }
+      if (!response.ok) throw new Error('Failed to fetch users');
+      setUsers((await response.json()).users || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Error fetching users:', error);
-      toast({ title: 'Error', description: 'Failed to fetch users', status: 'error', duration: 3000 });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -191,6 +200,26 @@ export default function AdminUsers() {
     await setStatus(approveUser, 'active', linkMember);
     setApproving(false);
     setApproveUser(null);
+  };
+
+  const suspend = async (user: UserProfile) => {
+    const ok = await confirm({
+      title: `Suspend ${user.firstName} ${user.lastName}?`,
+      message: 'They will not be able to log in until you reactivate them. Their scores stay on the website.',
+      confirmLabel: 'Suspend',
+      danger: true,
+    });
+    if (ok) await setStatus(user, 'suspended');
+  };
+
+  const reject = async (user: UserProfile) => {
+    const ok = await confirm({
+      title: `Reject ${user.firstName} ${user.lastName}?`,
+      message: 'They will not be able to log in. You can still reactivate them later under Rejected.',
+      confirmLabel: 'Reject',
+      danger: true,
+    });
+    if (ok) await setStatus(user, 'rejected');
   };
 
   const setStatus = async (
@@ -227,6 +256,14 @@ export default function AdminUsers() {
 
   const handleSaveRole = async () => {
     if (!selectedUser) return;
+    if (newRole === 'admin' && selectedUser.role !== 'admin') {
+      const ok = await confirm({
+        title: `Make ${selectedUser.firstName} ${selectedUser.lastName} an admin?`,
+        message: 'Admins can see all member details and change everything in this admin panel.',
+        confirmLabel: 'Make admin',
+      });
+      if (!ok) return;
+    }
     try {
       const token = await getToken();
       if (!token) return;
@@ -236,7 +273,8 @@ export default function AdminUsers() {
         body: JSON.stringify({ role: newRole }),
       });
       if (!response.ok) {
-        throw new Error('Failed to update user role');
+        const d = await response.json().catch(() => ({}));
+        throw new Error(d.error || 'Failed to update user role');
       }
 
       const roleIsAdmin = newRole === 'admin';
@@ -369,7 +407,7 @@ export default function AdminUsers() {
     return users.filter((user) => {
       const s = statusOf(user);
       const matchesStatus =
-        statusFilter === 'all' ? true : statusFilter === 'pending' ? s === 'pending' : s === 'active';
+        statusFilter === 'all' || s === statusFilter;
       const matchesSearch =
         !searchTerm ||
         user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -414,6 +452,12 @@ export default function AdminUsers() {
         <Button size="sm" variant={statusFilter === 'active' ? 'satrf' : 'satrfOutline'} onClick={() => setStatusFilter('active')}>
           Active
         </Button>
+        <Button size="sm" variant={statusFilter === 'suspended' ? 'satrf' : 'satrfOutline'} onClick={() => setStatusFilter('suspended')}>
+          Suspended
+        </Button>
+        <Button size="sm" variant={statusFilter === 'rejected' ? 'satrf' : 'satrfOutline'} onClick={() => setStatusFilter('rejected')}>
+          Rejected
+        </Button>
         <Button size="sm" variant={statusFilter === 'all' ? 'satrf' : 'satrfOutline'} onClick={() => setStatusFilter('all')}>
           All
         </Button>
@@ -433,7 +477,9 @@ export default function AdminUsers() {
       </Box>
 
       <AdminTableCard>
-        {filteredUsers.length === 0 ? (
+        {loadFailed ? (
+          <AdminLoadError what="The members" onRetry={() => void fetchUsers()} />
+        ) : filteredUsers.length === 0 ? (
           <AdminEmptyState
             icon={FiUsers}
             title="No members in this view"
@@ -479,7 +525,7 @@ export default function AdminUsers() {
                               <IconButton aria-label="Approve" icon={<FiCheck />} size="sm" colorScheme="green" onClick={() => approve(user)} />
                             </Tooltip>
                             <Tooltip label="Reject">
-                              <IconButton aria-label="Reject" icon={<FiX />} size="sm" colorScheme="red" variant="outline" onClick={() => setStatus(user, 'rejected')} />
+                              <IconButton aria-label="Reject" icon={<FiX />} size="sm" colorScheme="red" variant="outline" onClick={() => reject(user)} />
                             </Tooltip>
                           </>
                         )}
@@ -505,9 +551,11 @@ export default function AdminUsers() {
                                 onClick={() => openLinkHistory(user)}
                               />
                             </Tooltip>
-                            <Tooltip label="Suspend">
-                              <IconButton aria-label="Suspend" icon={<FiSlash />} size="sm" colorScheme="orange" variant="ghost" onClick={() => setStatus(user, 'suspended')} />
-                            </Tooltip>
+                            {user.id !== me?.id && (
+                              <Tooltip label="Suspend">
+                                <IconButton aria-label="Suspend" icon={<FiSlash />} size="sm" colorScheme="orange" variant="ghost" onClick={() => suspend(user)} />
+                              </Tooltip>
+                            )}
                           </>
                         )}
                         {(s === 'suspended' || s === 'rejected') && (
@@ -540,6 +588,8 @@ export default function AdminUsers() {
                 Change role for: <strong>{selectedUser?.firstName} {selectedUser?.lastName}</strong>
               </Text>
               <Select
+                aria-label="Role"
+                isDisabled={selectedUser?.id === me?.id}
                 value={newRole}
                 onChange={(e) => {
                   const role = e.target.value as 'user' | 'admin' | 'event_scorer';
@@ -551,6 +601,16 @@ export default function AdminUsers() {
                 <option value="admin">Admin</option>
                 <option value="event_scorer">Event Scorer</option>
               </Select>
+              {newRole === 'event_scorer' && (
+                <Text fontSize="sm" color="text.muted">
+                  A scorer can add, import and correct scores. They cannot delete scores or open any other admin page.
+                </Text>
+              )}
+              {selectedUser?.id === me?.id && (
+                <Text fontSize="sm" color="text.muted">
+                  You cannot remove your own admin role. Another admin has to do that.
+                </Text>
+              )}
               {newRole === 'admin' && (
                 <FormControl display="flex" alignItems="center" justifyContent="space-between">
                   <Box>
@@ -781,6 +841,7 @@ export default function AdminUsers() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {confirmDialog}
     </AdminLayout>
   );
 }

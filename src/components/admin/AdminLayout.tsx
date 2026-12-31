@@ -76,12 +76,15 @@ const getToken = async (): Promise<string | null> => {
 export default function AdminLayout({ children, title, description }: AdminLayoutProps) {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { isAdmin, isLoading } = useAdminRoute();
+  const isScorePage = router.pathname.startsWith('/admin/scores');
+  const { isAdmin, canScore, isLoading } = useAdminRoute({ allowScorer: isScorePage });
   const { firingLineEditor } = useFiringLineEditorPermission();
   const [pendingMembers, setPendingMembers] = useState(0);
 
   const visibleNavItems = adminNavItems.filter(
-    (item) => !item.requiresFiringLineEditor || firingLineEditor
+    (item) =>
+      (isAdmin || item.href.startsWith('/admin/scores')) &&
+      (!item.requiresFiringLineEditor || firingLineEditor)
   );
 
   useEffect(() => {
@@ -112,7 +115,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
     );
   }
 
-  if (!isAdmin) return null;
+  if (!(isAdmin || (isScorePage && canScore))) return null;
 
   const handleLogout = async () => {
     await logout();
@@ -294,7 +297,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
             <Flex px={{ base: 4, md: 6 }} py={3} align="center" justify="space-between" gap={3}>
               <Box minW={0}>
                 <Text fontSize="sm" fontWeight="semibold" color="text.primary" fontFamily="heading">
-                  Admin Dashboard
+                  {isAdmin ? 'Admin Dashboard' : 'Event Scorer'}
                 </Text>
                 {user && (
                   <Text fontSize="xs" color="text.muted" noOfLines={1}>

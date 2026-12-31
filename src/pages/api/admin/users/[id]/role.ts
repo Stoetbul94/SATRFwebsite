@@ -30,6 +30,11 @@ export default async function handler(
       return res.status(400).json({ error: 'Invalid role' });
     }
 
+    // This also means that at least one admin always remains.
+    if (id === userId && role !== 'admin') {
+      return res.status(400).json({ error: 'You cannot remove your own admin role.' });
+    }
+
     // Initialize Firebase Admin SDK
     const { initializeApp, getApps, cert, applicationDefault } = await import('firebase-admin/app');
     const { getFirestore } = await import('firebase-admin/firestore');

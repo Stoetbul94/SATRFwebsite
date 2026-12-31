@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { Timestamp } from 'firebase-admin/firestore';
-import { verifyAdminFromToken } from '@/lib/admin';
+import { verifyScorerFromToken } from '@/lib/admin';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { uploadEventCoverImage } from '@/lib/eventImageUpload';
 import {
@@ -23,8 +23,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(401).json({ error: 'Unauthorized: No token provided' });
   }
 
-  const { isAdmin, userId } = await verifyAdminFromToken(token);
-  if (!isAdmin) {
+  // Scorers need the list of events to choose one, but only admins may change it.
+  const { isAdmin, canScore, userId } = await verifyScorerFromToken(token);
+  if (!(isAdmin || (canScore && req.method === 'GET'))) {
     return res.status(403).json({ error: 'Forbidden: Admin access required' });
   }
 
@@ -69,11 +70,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       let imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl : null;
       if (typeof body.imageBase64 === 'string' && body.imageBase64) {
-        imageUrl = await uploadEventCoverImage(
-          docRef.id,
-          body.imageBase64,
-          typeof body.contentType === 'string' ? body.contentType : undefined
-        );
+        try {
+          imageUrl = await uploadEventCoverImage(
+            docRef.id,
+            body.imageBase64,
+            typeof body.contentType === 'string' ? body.contentType : undefined
+          );
+        } catch (uploadError) {
+          // Remove the half-made event, or trying again would make a second one.
+          console.error('Event photo upload failed:', uploadError);
+          await docRef.delete();
+          return res.status(502).json({
+            error: 'The photo could not be saved, so the event was not created. Please try again.',
+          });
+        }
       }
 
       if (!imageUrl) {

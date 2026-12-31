@@ -34,6 +34,7 @@ import {
 } from '@chakra-ui/react';
 import { FiSave, FiFileText } from 'react-icons/fi';
 import { auth } from '@/lib/firebase';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/uploadLimits';
 import { CATEGORIES, POSITION_LABELS } from '@/lib/issf';
 import type { Category, ScoreStage } from '@/types/scores';
 import type {
@@ -68,6 +69,8 @@ interface EventOption {
   title: string;
   date?: string;
 }
+
+const PDF_TOO_LARGE = `This PDF is too large. The limit is ${MAX_UPLOAD_MB} MB. Export only the pages of this shooter, or use Manual Entry.`;
 
 const getToken = async (): Promise<string | null> => {
   const fresh = await auth.currentUser?.getIdToken().catch(() => null);
@@ -210,6 +213,12 @@ function PdfUploadPanel({
     if (!f) return;
     if (!f.name.toLowerCase().endsWith('.pdf')) {
       onError('Please upload a PDF file');
+      onParsed(null);
+      onFile(null);
+      return;
+    }
+    if (f.size > MAX_UPLOAD_BYTES) {
+      onError(PDF_TOO_LARGE);
       onParsed(null);
       onFile(null);
       return;
@@ -372,6 +381,12 @@ function ThreePUploadPanel({
     if (!f) return;
     if (!f.name.toLowerCase().endsWith('.pdf')) {
       onError('Please upload a PDF file');
+      onParsed(null);
+      onFile(null);
+      return;
+    }
+    if (f.size > MAX_UPLOAD_BYTES) {
+      onError(PDF_TOO_LARGE);
       onParsed(null);
       onFile(null);
       return;

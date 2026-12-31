@@ -1,18 +1,17 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { verifyAdminFromToken } from '@/lib/admin';
+import { verifyScorerFromToken } from '@/lib/admin';
 import { isPdfBuffer, parsePdfBuffer } from '@/lib/pdfImport/extractText';
 import type { PdfReportType } from '@/lib/pdfImport/types';
 import { isParse3pPdfResult } from '@/lib/pdfImport/types';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/uploadLimits';
 
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '12mb',
+      sizeLimit: '4.5mb',
     },
   },
 };
-
-const MAX_BYTES = 10 * 1024 * 1024;
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -25,8 +24,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const { isAdmin } = await verifyAdminFromToken(token);
-    if (!isAdmin) {
+    const { canScore } = await verifyScorerFromToken(token);
+    if (!canScore) {
       return res.status(403).json({ error: 'Forbidden: Admin access required' });
     }
 
@@ -43,8 +42,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const buffer = Buffer.from(pdfBase64, 'base64');
-    if (buffer.length > MAX_BYTES) {
-      return res.status(400).json({ error: 'PDF exceeds 10MB limit' });
+    if (buffer.length > MAX_UPLOAD_BYTES) {
+      return res.status(400).json({ error: `The PDF is larger than ${MAX_UPLOAD_MB} MB` });
     }
     if (buffer.length < 100) {
       return res.status(400).json({ error: 'Invalid PDF data' });

@@ -203,15 +203,15 @@ export default function FileUploadComponent({
           : '';
 
       onImportSuccess({
+        ...result,
         success: errorRows.length === 0,
-        message: `Imported ${imported} score(s) from ${uploadedFile?.name ?? 'workbook'}.${replaceNote}`,
+        message: `Imported ${imported} score(s) from ${uploadedFile?.name ?? 'workbook'}.${replaceNote}${result.notice ?? ''}`,
         details: {
           imported,
           replaced,
           errors: errorRows.length,
           errorDetails: errorRows.flatMap((r) => r.errors ?? []),
         },
-        ...result,
       });
 
       setUploadedFile(null);
@@ -287,7 +287,12 @@ export default function FileUploadComponent({
             id="file-input"
             type="file"
             accept=".xlsx,.xls"
-            onChange={(e) => e.target.files?.[0] && parseFile(e.target.files[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              // Clear the field, so that the same file can be chosen again after it was corrected.
+              e.target.value = '';
+              if (file) parseFile(file);
+            }}
             style={{ display: 'none' }}
           />
         </VStack>

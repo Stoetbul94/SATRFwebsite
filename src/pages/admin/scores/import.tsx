@@ -39,7 +39,7 @@ interface ImportResult {
 }
 
 export default function AdminScoreImport() {
-  const { isAdmin, isLoading: authLoading } = useAdminRoute();
+  const { canScore, isLoading: authLoading } = useAdminRoute({ allowScorer: true });
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const toast = useToast();
@@ -57,7 +57,7 @@ export default function AdminScoreImport() {
   }
 
   // Don't render if not admin (will redirect)
-  if (!isAdmin) {
+  if (!canScore) {
     return null;
   }
 
@@ -65,7 +65,7 @@ export default function AdminScoreImport() {
     const r = result as ImportResult;
     setImportResult(r);
     toast({
-      title: r.success ? 'Import Successful' : 'Import Completed with Errors',
+      title: r.success ? 'Import Successful' : 'Saved, but some rows had errors',
       description: r.message,
       status: r.success ? 'success' : 'warning',
       duration: 5000,
@@ -79,7 +79,7 @@ export default function AdminScoreImport() {
       message: error,
     });
     toast({
-      title: 'Import Failed',
+      title: 'Nothing was saved',
       description: error,
       status: 'error',
       duration: 5000,
@@ -103,14 +103,18 @@ export default function AdminScoreImport() {
 
         {importResult && (
           <Alert
-            status={importResult.success ? 'success' : 'warning'}
+            status={importResult.success ? 'success' : importResult.details ? 'warning' : 'error'}
             mb={6}
             borderRadius="md"
           >
             <AlertIcon />
             <Box>
               <AlertTitle>
-                {importResult.success ? 'Import Successful' : 'Import Completed with Errors'}
+                {importResult.success
+                  ? 'Import Successful'
+                  : importResult.details
+                    ? 'Saved, but some rows had errors'
+                    : 'Nothing was saved'}
               </AlertTitle>
               <AlertDescription>
                 {importResult.message}

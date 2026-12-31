@@ -7,10 +7,11 @@ import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { useAdminRoute } from '@/hooks/useAdminRoute';
+import { getAdminToken } from '@/lib/adminToken';
 import type { ContactMessage } from '@/lib/contactMessages';
 
-const authHeaders = () => ({
-  Authorization: `Bearer ${localStorage.getItem('access_token') ?? ''}`,
+const authHeaders = async () => ({
+  Authorization: `Bearer ${(await getAdminToken()) ?? ''}`,
   'Content-Type': 'application/json',
 });
 
@@ -26,7 +27,7 @@ export default function AdminMessages() {
     setLoading(true);
     setFailed(false);
     try {
-      const response = await fetch('/api/admin/messages', { headers: authHeaders() });
+      const response = await fetch('/api/admin/messages', { headers: await authHeaders() });
       if (!response.ok) throw new Error('Failed to load messages');
       setMessages((await response.json()).messages ?? []);
     } catch {
@@ -45,7 +46,7 @@ export default function AdminMessages() {
     try {
       const response = await fetch(`/api/admin/messages/${message.id}`, {
         method: 'PATCH',
-        headers: authHeaders(),
+        headers: await authHeaders(),
         body: JSON.stringify({ status }),
       });
       if (!response.ok) throw new Error('Failed to update message');

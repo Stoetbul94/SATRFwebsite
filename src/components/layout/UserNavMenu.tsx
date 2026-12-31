@@ -15,9 +15,9 @@ import {
   VStack,
   Box,
 } from '@chakra-ui/react';
-import { FiChevronDown, FiShield, FiGrid, FiUser, FiLogOut } from 'react-icons/fi';
+import { FiChevronDown, FiShield, FiTarget, FiGrid, FiUser, FiLogOut } from 'react-icons/fi';
 import type { UserProfile } from '@/lib/auth';
-import { isUserAdmin } from '@/lib/userRole';
+import { canUserScore, isUserAdmin } from '@/lib/userRole';
 import { isAdminAthlete } from '@/lib/userAthlete';
 
 interface UserNavMenuProps {
@@ -57,6 +57,13 @@ export default function UserNavMenu({
       href: '/admin/dashboard',
       icon: FiShield,
     },
+    !isAdmin &&
+      canUserScore(user) && {
+        key: 'scores',
+        label: 'Enter Scores',
+        href: '/admin/scores',
+        icon: FiTarget,
+      },
     {
       key: 'profile',
       label: 'My Profile',

@@ -33,6 +33,43 @@ export function computeFinalRankMap(stage: FinalStage, docs: FinalistDoc[]): Map
   );
 }
 
+export type FinalScore = Pick<
+  Score,
+  'category' | 'decimalTotal' | 'eliminatedAtShot' | 'finalRank' | 'discipline' | 'stage'
+> &
+  Partial<Score> & { id: string };
+
+export const isLadies = (s: FinalScore) => s.category === 'ladies';
+
+export function hasRepeatedPlace(scores: FinalScore[]): boolean {
+  const places = scores.map((s) => s.finalRank).filter((r): r is number => r != null);
+  return new Set(places).size !== places.length;
+}
+
+/** The ladies shot their own final when both groups have, for example, a first place. */
+export function hasSeparateLadiesFinal(scores: FinalScore[]): boolean {
+  const ladies = scores.filter(isLadies);
+  const others = scores.filter((s) => !isLadies(s));
+  if (hasRepeatedPlace(ladies) || hasRepeatedPlace(others)) return false;
+  const otherPlaces = new Set(others.map((s) => s.finalRank).filter((r) => r != null));
+  return ladies.some((s) => s.finalRank != null && otherPlaces.has(s.finalRank));
+}
+
+/** Places within one final. */
+export function rankOneFinal(stage: FinalStage, scores: FinalScore[]): Map<string, number> {
+  // Equal totals keep the order they already have, so a shoot-off result is not lost.
+  const ordered = [...scores].sort((a, b) => (a.finalRank ?? 999) - (b.finalRank ?? 999));
+  return computeFinalRankMap(
+    stage,
+    ordered.map((s) => ({
+      id: s.id,
+      decimalTotal: s.decimalTotal,
+      rankingTotal: rankingValueForScore(s as unknown as Score),
+      eliminatedAtShot: s.eliminatedAtShot,
+    }))
+  );
+}
+
 export interface RecomputeFinalRanksParams {
   eventId: string;
   discipline: Discipline;
@@ -57,19 +94,14 @@ export async function recomputeFinalRanksForEvent(
 
   const docs = snapshot.docs
     .filter((d) => !(d.data() as Score & { deleted?: boolean }).deleted)
-    .map((d) => {
-      const data = d.data() as Score;
-      return {
-        id: d.id,
-        decimalTotal: data.decimalTotal,
-        rankingTotal: rankingValueForScore(data),
-        eliminatedAtShot: data.eliminatedAtShot,
-      };
-    });
+    .map((d) => ({ ...(d.data() as Score), id: d.id }));
 
   if (docs.length === 0) return;
 
-  const rankMap = computeFinalRankMap(stage, docs);
+  const finals = hasSeparateLadiesFinal(docs)
+    ? [docs.filter(isLadies), docs.filter((s) => !isLadies(s))]
+    : [docs];
+  const rankMap = new Map(finals.flatMap((final) => Array.from(rankOneFinal(stage, final))));
   const batch = db.batch();
   const updatedAt = new Date().toISOString();
 

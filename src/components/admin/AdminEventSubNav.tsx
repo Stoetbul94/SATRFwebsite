@@ -25,6 +25,9 @@ export default function AdminEventSubNav({ eventId }: Props) {
   const router = useRouter();
   const path = router.pathname;
 
+  // The id is empty for a moment while the page opens, and the links would be broken.
+  if (!eventId) return null;
+
   const active = path.endsWith('/communications')
     ? 'communications'
     : path.endsWith('/documents')

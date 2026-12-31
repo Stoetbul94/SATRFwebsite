@@ -22,6 +22,8 @@ import AdminEmptyState from '@/components/admin/AdminEmptyState';
 import AdminTableSkeleton from '@/components/admin/AdminTableSkeleton';
 import AdminStatusBadge from '@/components/admin/AdminStatusBadge';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
+import AdminLoadError from '@/components/admin/AdminLoadError';
+import { useConfirm } from '@/components/admin/useConfirm';
 import { useProtectedRoute } from '@/contexts/AuthContext';
 import { useContentEditorRoute } from '@/hooks/useContentEditorRoute';
 import { auth } from '@/lib/firebase';
@@ -40,24 +42,21 @@ export default function AdminFiringLineIndex() {
   const toast = useToast();
   const [insights, setInsights] = useState<InsightDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchInsights = async () => {
     try {
       const token = await getToken();
-      if (!token) return;
+      if (!token) throw new Error('Not logged in');
       const res = await fetch('/api/admin/insights', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load insights');
       const data = await res.json();
       setInsights(data.insights ?? []);
+      setLoadFailed(false);
     } catch {
-      toast({
-        title: 'Error',
-        description: 'Could not load Firing Line posts.',
-        status: 'error',
-        duration: 4000,
-      });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -67,8 +66,16 @@ export default function AdminFiringLineIndex() {
     if (isContentEditor) fetchInsights();
   }, [isContentEditor]);
 
+  const { confirm, confirmDialog } = useConfirm();
+
   const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: `Delete "${title}"?`,
+      message: 'The post will be removed from the website. This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
 
     try {
       const token = await getToken();
@@ -125,6 +132,8 @@ export default function AdminFiringLineIndex() {
       <AdminTableCard>
         {loading ? (
           <AdminTableSkeleton columns={5} rows={4} />
+        ) : loadFailed ? (
+          <AdminLoadError what="The articles" onRetry={() => void fetchInsights()} />
         ) : insights.length === 0 ? (
           <AdminEmptyState
             title="No articles yet"
@@ -205,6 +214,7 @@ export default function AdminFiringLineIndex() {
           </Box>
         )}
       </AdminTableCard>
+      {confirmDialog}
     </AdminLayout>
   );
 }

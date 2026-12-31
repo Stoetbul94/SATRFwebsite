@@ -2,7 +2,7 @@
  * Admin-athlete dashboard access (isAthlete flag).
  * Does NOT affect /admin/* permissions — UI/routing only.
  */
-import { isUserAdmin, type UserData } from '@/lib/userRole';
+import { canUserScore, isUserAdmin, type UserData } from '@/lib/userRole';
 
 export type AthleteCapableUser = UserData & { isAthlete?: boolean };
 
@@ -38,6 +38,7 @@ export function resolvePostLoginPath(
   if (!redirect) return fallback;
 
   if (!isAdmin) {
+    if (canUserScore(user) && redirect.startsWith('/admin/scores')) return redirect;
     return redirect.startsWith('/admin') ? '/dashboard' : redirect;
   }
 
