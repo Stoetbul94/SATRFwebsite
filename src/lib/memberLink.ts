@@ -132,6 +132,64 @@ export async function migrateMemberReferences(
   await commitIfNeeded();
 }
 
+export type LinkMemberResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Move an older member record that has no login into a newly approved account.
+ * Call only after an admin has confirmed that both belong to the same person.
+ */
+export async function linkExistingMemberRecord(
+  db: Firestore,
+  hasLogin: (userId: string) => Promise<boolean>,
+  userId: string
+): Promise<LinkMemberResult> {
+  const userRef = db.collection('users').doc(userId);
+  const account = (await userRef.get()).data();
+  const oldId = typeof account?.linkCandidateId === 'string' ? account.linkCandidateId : '';
+  if (!account || !oldId || oldId === userId) {
+    return { ok: false, error: 'There is no older member record to link' };
+  }
+
+  const oldRef = db.collection('users').doc(oldId);
+  const old = (await oldRef.get()).data();
+  if (!old) return { ok: false, error: 'The older member record no longer exists' };
+  if (normalizeEmail(String(old.email || '')) !== normalizeEmail(String(account.email || ''))) {
+    return { ok: false, error: 'The older member record now has a different email address' };
+  }
+  if (await hasLogin(oldId)) {
+    return { ok: false, error: 'The older member record already has its own login' };
+  }
+
+  const merged = mergeMemberData(
+    old,
+    {
+      firstName: String(account.firstName || ''),
+      lastName: String(account.lastName || ''),
+      email: String(account.email || ''),
+      membershipType: account.membershipType,
+      club: String(account.club || ''),
+      province: String(account.province || ''),
+      dateOfBirth: String(account.dateOfBirth || ''),
+      phone: String(account.phone || ''),
+      disciplines: account.disciplines,
+    },
+    userId,
+    new Date().toISOString()
+  );
+  // Linking never hands over admin rights or approval.
+  delete merged.roles;
+  delete merged.admin;
+  delete merged.linkCandidateId;
+  merged.role = 'user';
+  merged.status = account.status ?? 'pending';
+  merged.linkedFromMemberId = oldId;
+
+  await userRef.set(merged);
+  await migrateMemberReferences(db, oldId, userId);
+  await oldRef.delete();
+  return { ok: true };
+}
+
 export interface MemberLinkProfile {
   userId: string;
   firstName: string;

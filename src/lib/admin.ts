@@ -39,8 +39,8 @@ export async function verifyAdminFromToken(token: string): Promise<AdminVerifica
   try {
     const userDoc = await getAdminDb().collection('users').doc(userId).get();
     const userData = userDoc.exists ? userDoc.data() : undefined;
-    // Handle both role structures: 'role' (flat) or 'roles.admin' (nested)
-    if (userData?.role === 'admin' || userData?.roles?.admin === true) {
+    // Only 'role' counts. 'roles.admin' is a legacy copy that access rules never protected.
+    if (userData?.role === 'admin') {
       return { isAdmin: true, email, userId, method: 'firebase-admin' };
     }
   } catch (error) {

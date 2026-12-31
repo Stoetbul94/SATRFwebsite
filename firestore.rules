@@ -5,14 +5,13 @@ service cloud.firestore {
     // ============================================================================
     // USERS COLLECTION RULES
     // ============================================================================
-    // Users can read their own profile and create their own user document during registration
+    // Users can read their own profile. Changes go through the server API.
     // Admins can read/write all user documents
     // ============================================================================
     
     function isAdmin() {
       return request.auth != null
-        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles.admin == true);
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     match /users/{userId} {
@@ -23,14 +22,8 @@ service cloud.firestore {
       // these rules), so client-side create is intentionally NOT allowed.
       allow create: if false;
 
-      // Users may update their own profile but cannot change role, status,
-      // email, or id (privilege-escalation / self-approval protection).
-      allow update: if request.auth != null
-                   && request.auth.uid == userId
-                   && request.resource.data.id == resource.data.id
-                   && request.resource.data.email == resource.data.email
-                   && request.resource.data.role == resource.data.role
-                   && request.resource.data.status == resource.data.status;
+      // Members change their profile through /api/auth/profile, which only accepts
+      // known fields. Direct writes are not allowed, so no one can add a role.
 
       // Admins can read/write all user documents.
       allow read, write: if isAdmin();

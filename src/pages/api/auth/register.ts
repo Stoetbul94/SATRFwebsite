@@ -7,11 +7,7 @@ import {
   validateDateOfBirth,
   validatePhone,
 } from '@/lib/memberFields';
-import {
-  findExistingMemberByEmail,
-  mergeMemberData,
-  migrateMemberReferences,
-} from '@/lib/memberLink';
+import { findExistingMemberByEmail } from '@/lib/memberLink';
 
 /**
  * POST /api/auth/register
@@ -20,8 +16,8 @@ import {
  * plus a Firestore profile with status 'pending'. The member cannot log in
  * until an admin approves them (which enables the account + sets 'active').
  *
- * If the email matches an existing member record (users collection, no login),
- * links the new Auth account to that record and migrates score references.
+ * If the email matches an existing member record, that record is left alone and
+ * noted as linkCandidateId. An admin links the two when approving the account.
  */
 
 const VALID_MEMBERSHIP = ['junior', 'senior', 'veteran'] as const;
@@ -107,67 +103,42 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const authUid = userRecord.uid;
     const ageCategory = deriveAgeCategory(signupFields.dateOfBirth);
 
-    if (existingMember && existingMember.id !== authUid) {
-      const merged = mergeMemberData(existingMember.data(), signupFields, authUid, now);
-      merged.ageCategory = merged.ageCategory ?? ageCategory;
-      merged.linkedFromMemberId = existingMember.id;
-      merged.status = merged.status ?? 'pending';
-
-      await adminDb.collection('users').doc(authUid).set(merged);
-      await migrateMemberReferences(adminDb, existingMember.id, authUid);
-      await adminDb.collection('users').doc(existingMember.id).delete();
-
-      return res.status(201).json({
-        success: true,
-        message: 'Registration received. Your existing member record has been linked to this account.',
-        status: 'pending',
-        linked: true,
-      });
-    }
-
-    if (existingMember && existingMember.id === authUid) {
-      const merged = mergeMemberData(existingMember.data(), signupFields, authUid, now);
-      merged.ageCategory = merged.ageCategory ?? ageCategory;
-      merged.status = 'pending';
-      merged.role = merged.role ?? 'user';
-      await adminDb.collection('users').doc(authUid).set(merged, { merge: true });
-    } else {
-      await adminDb.collection('users').doc(authUid).set({
-        id: authUid,
-        authUid,
-        firstName: signupFields.firstName,
-        lastName: signupFields.lastName,
-        email: normalizedEmail,
-        membershipType,
-        club: signupFields.club,
-        province: signupFields.province,
-        dateOfBirth: signupFields.dateOfBirth,
-        phone: signupFields.phone,
-        phoneNumber: signupFields.phone,
-        ageCategory,
-        disciplines: signupFields.disciplines ?? [],
-        role: 'user',
-        status: 'pending',
-        isActive: true,
-        emailConfirmed: false,
-        createdAt: now,
-        updatedAt: now,
-        loginCount: 0,
-      });
-    }
+    // The email is not proven yet, so an existing member record is never touched here.
+    // It is only noted for the admin, who decides about linking when approving.
+    await adminDb.collection('users').doc(authUid).set({
+      id: authUid,
+      authUid,
+      firstName: signupFields.firstName,
+      lastName: signupFields.lastName,
+      email: normalizedEmail,
+      membershipType,
+      club: signupFields.club,
+      province: signupFields.province,
+      dateOfBirth: signupFields.dateOfBirth,
+      phone: signupFields.phone,
+      phoneNumber: signupFields.phone,
+      ageCategory,
+      disciplines: signupFields.disciplines ?? [],
+      role: 'user',
+      status: 'pending',
+      isActive: true,
+      emailConfirmed: false,
+      createdAt: now,
+      updatedAt: now,
+      loginCount: 0,
+      ...(existingMember ? { linkCandidateId: existingMember.id } : {}),
+    });
 
     return res.status(201).json({
       success: true,
       message: 'Registration received. Your account is pending admin approval.',
       status: 'pending',
-      linked: !!existingMember,
     });
   } catch (error: any) {
     console.error('Registration error:', error);
     return res.status(500).json({
       success: false,
       error: 'Registration failed. Please try again later.',
-      details: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 }

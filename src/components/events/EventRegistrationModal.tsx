@@ -146,7 +146,11 @@ export default function EventRegistrationModal({
       <ModalOverlay />
       <ModalContent mx={4}>
         <ModalHeader fontFamily="heading">
-          {step === 'form' ? `Register — ${event.title}` : 'Registration confirmed'}
+          {step === 'form'
+            ? `Register — ${event.title}`
+            : result?.alreadyRegistered
+              ? 'Already entered'
+              : 'Registration confirmed'}
         </ModalHeader>
         <ModalCloseButton />
 
@@ -216,10 +220,12 @@ export default function EventRegistrationModal({
           <>
             <ModalBody>
               <VStack spacing={4} align="stretch">
-                <Alert status="success" borderRadius="md">
+                <Alert status={result?.alreadyRegistered ? 'info' : 'success'} borderRadius="md">
                   <AlertIcon />
                   <Box>
-                    <AlertTitle>You're registered!</AlertTitle>
+                    <AlertTitle>
+                      {result?.alreadyRegistered ? 'Already entered' : "You're registered!"}
+                    </AlertTitle>
                     <AlertDescription>{result?.message}</AlertDescription>
                   </Box>
                 </Alert>

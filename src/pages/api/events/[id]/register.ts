@@ -7,7 +7,6 @@ import {
   isEventRegistrationOpen,
   resolveMemberByEmail,
   resolvePaymentMethod,
-  serializeRegistrationDoc,
   syncEventRegistrationCount,
   validateRegistrationInput,
 } from '@/lib/registrations';
@@ -60,21 +59,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ error: openCheck.reason || 'Registration is not available' });
     }
 
+    const paymentMethod = resolvePaymentMethod({ price, payfastUrl, eftInstructions });
+
     const existing = await findDuplicateRegistration(db, id, validation.data.email);
     if (existing) {
+      // Anyone can type any email here, so never send back the saved entry.
       return res.status(200).json({
         success: true,
         alreadyRegistered: true,
-        registration: existing,
-        paymentMethod: existing.paymentMethod,
+        paymentMethod,
         payfastUrl: payfastUrl || null,
         eftInstructions: eftInstructions || null,
-        message: 'You are already registered for this event',
+        message: 'There is already an entry for this event with this email address',
       });
     }
 
     const member = await resolveMemberByEmail(db, validation.data.email);
-    const paymentMethod = resolvePaymentMethod({ price, payfastUrl, eftInstructions });
 
     const docRef = await db.collection('registrations').add({
       eventId: id,
@@ -94,22 +94,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     await syncEventRegistrationCount(db, id);
 
-    const saved = serializeRegistrationDoc(docRef.id, {
-      eventId: id,
-      eventTitle,
-      ...validation.data,
-      email: validation.data.email,
-      createdAt: new Date().toISOString(),
-      paid: paymentMethod === 'free',
-      isMember: member.isMember,
-      memberId: member.memberId,
-      paymentMethod,
-      status: 'registered',
-    });
-
     return res.status(201).json({
       success: true,
-      registration: saved,
+      registrationId: docRef.id,
       paymentMethod,
       payfastUrl: payfastUrl || null,
       eftInstructions: eftInstructions || null,
@@ -121,8 +108,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             : 'You are registered for this event',
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('Registration error:', error);
-    return res.status(500).json({ error: 'Failed to register', details: message });
+    return res.status(500).json({ error: 'Failed to register. Please try again later.' });
   }
 }
