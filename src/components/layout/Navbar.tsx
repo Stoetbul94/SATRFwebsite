@@ -186,7 +186,7 @@ export default function Navbar() {
               <>
                 <NavLink href="/login" onClick={closeMobileMenu}>Login</NavLink>
                 <Link href="/register" onClick={closeMobileMenu}>
-                  <Button variant="satrfGold" w="full" mx={2} mt={2}>
+                  <Button variant="satrfGold" w="calc(100% - 1rem)" mx={2} mt={2}>
                     Create account
                   </Button>
                 </Link>
