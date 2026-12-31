@@ -16,7 +16,7 @@ jobs:
   # Main CI job that runs linting, building, and testing
   ci:
     name: Build, Test & Lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     # Strategy to ensure we can run multiple Node.js versions if needed
     strategy:
@@ -135,7 +135,7 @@ jobs:
   # Optional: Add security scanning job
   security:
     name: Security Scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: ci
     if: always()
     
@@ -168,7 +168,7 @@ jobs:
   # Optional: Add performance testing job
   performance:
     name: Performance Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: ci
     if: always()
     

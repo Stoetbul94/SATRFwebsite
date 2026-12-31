@@ -44,7 +44,7 @@ env:
 
 jobs:
   setup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       cache-key: ${{ steps.cache-key.outputs.value }}
     steps:
@@ -55,7 +55,7 @@ jobs:
 
   install:
     needs: setup
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
 
   test-smoke:
     needs: [install, setup]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         browser: [chromium, firefox, webkit]
@@ -136,7 +136,7 @@ jobs:
 
   test-critical:
     needs: [install, setup]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.event_name == 'pull_request' || github.event.inputs.test_suite == 'critical'
     strategy:
       matrix:
@@ -187,7 +187,7 @@ jobs:
 
   test-full:
     needs: [install, setup]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event.inputs.test_suite == 'full'
     strategy:
       matrix:
@@ -238,7 +238,7 @@ jobs:
 
   test-mobile:
     needs: [install, setup]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.event.inputs.mobile == 'true'
     strategy:
       matrix:
@@ -289,7 +289,7 @@ jobs:
 
   test-specific:
     needs: [install, setup]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.event.inputs.test_suite && github.event.inputs.test_suite != 'smoke' && github.event.inputs.test_suite != 'critical' && github.event.inputs.test_suite != 'full'
     steps:
       - name: Checkout code
@@ -337,7 +337,7 @@ jobs:
 
   report:
     needs: [test-smoke, test-critical, test-full, test-mobile, test-specific]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: always()
     steps:
       - name: Checkout code
@@ -428,7 +428,7 @@ jobs:
 
   notify:
     needs: [test-smoke, test-critical, test-full, test-mobile, test-specific, report]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
     steps:
       - name: Check test results
