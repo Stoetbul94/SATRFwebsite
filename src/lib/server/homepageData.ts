@@ -1,6 +1,10 @@
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { serializeEventDoc } from '@/lib/firestoreEvents';
-import type { DashboardStats, Event } from '@/lib/api';
+import { mapInsightDocToItem } from '@/lib/firingLineContent';
+import { buildHomeContent, type HomeContent } from '@/lib/homeContent';
+import { getPublishedInsights } from '@/lib/insightsServer';
+import type { DashboardStats } from '@/lib/api';
+import type { Score } from '@/types/scores';
 
 function parseFirestoreDate(value: unknown): Date | null {
   if (!value) return null;
@@ -66,18 +70,30 @@ export async function fetchDashboardStatsServer(): Promise<DashboardStats> {
   }
 }
 
-export async function fetchOpenEventsServer(limit = 3): Promise<Event[]> {
+/**
+ * Reads everything the homepage shows. While the site is running a failed read is
+ * thrown, so Next.js keeps serving the last good page instead of an empty one.
+ */
+export async function fetchHomeContentServer(): Promise<HomeContent> {
   try {
     const db = getAdminDb();
-    const snapshot = await db.collection('events').orderBy('date', 'desc').limit(500).get();
+    const [eventsSnapshot, scoresSnapshot, insights] = await Promise.all([
+      db.collection('events').get(),
+      db.collection('scores').where('status', '==', 'official').get(),
+      getPublishedInsights(db, { limit: 10 }),
+    ]);
 
-    const events = snapshot.docs.map((doc) =>
-      serializeEventDoc(doc.id, doc.data() as Record<string, unknown>),
-    ) as Event[];
-
-    return events.filter((event) => event.status === 'open').slice(0, limit);
+    return buildHomeContent({
+      events: eventsSnapshot.docs.map((doc) => serializeEventDoc(doc.id, doc.data())),
+      scores: scoresSnapshot.docs.map(
+        (doc) => ({ ...doc.data(), id: doc.id }) as Score & { deleted?: boolean }
+      ),
+      insights: insights.map(mapInsightDocToItem),
+    });
   } catch (error) {
-    console.error('fetchOpenEventsServer error:', error);
-    return [];
+    console.error('fetchHomeContentServer error:', error);
+    const building = process.env.NEXT_PHASE === 'phase-production-build';
+    if (process.env.NODE_ENV === 'production' && !building) throw error;
+    return buildHomeContent({ events: [], scores: [], insights: [] });
   }
 }

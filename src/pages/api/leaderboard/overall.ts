@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import { parseEventDisciplines } from '@/lib/eventDisciplines';
-import { aggregateShooterRings, isFClassDiscipline, rankingValueForScore, round1, sortRankRowsForDiscipline } from '@/lib/rankingsDisplay';
+import { buildRankRows, type ShooterRankRow } from '@/lib/rankings';
 import { scoreMatchesCategoryFilter } from '@/lib/scoreVeteran';
 import type { Category, Discipline, Score } from '@/types/scores';
 
@@ -15,19 +15,7 @@ import type { Category, Discipline, Score } from '@/types/scores';
  * Query: ?discipline=prone_50m|three_position_50m  (default prone_50m)
  *        &category=open|junior|veteran|ladies       (optional)
  */
-interface RankRow {
-  rank: number;
-  userId: string | null;
-  shooterName: string;
-  club: string;
-  category: string;
-  isVeteran?: boolean;
-  discipline: string;
-  average: number;
-  best: number;
-  eventCount: number;
-  averageRings?: number | null;
-  bestRings?: number | null;
+interface RankRow extends ShooterRankRow {
   seasonEventTotal?: number | null;
   province?: string | null;
 }
@@ -105,42 +93,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     );
     const seasonTotal = seasonEventTotal > 0 ? seasonEventTotal : null;
 
-    const groups = new Map<string, Score[]>();
-    for (const s of scores) {
-      const key = s.userId || `${s.shooterName.toLowerCase()}|${s.club.toLowerCase()}`;
-      const list = groups.get(key) ?? [];
-      list.push(s);
-      groups.set(key, list);
-    }
-
-    const unsortedRows: RankRow[] = Array.from(groups.values()).map((list) => {
-      const useRankingValue = isFClassDiscipline(discipline as Discipline);
-      const totals = list.map((s) =>
-        useRankingValue ? rankingValueForScore(s) : s.decimalTotal,
-      );
-      const average = round1(totals.reduce((a, b) => a + b, 0) / totals.length);
-      const best = Math.max(...totals);
-      const { averageRings, bestRings } = aggregateShooterRings(list);
-      const latest = list[0];
-      return {
-        rank: 0,
-        userId: latest.userId,
-        shooterName: latest.shooterName,
-        club: latest.club,
-        category: latest.category,
-        isVeteran: latest.isVeteran === true,
-        discipline,
-        average,
-        best: round1(best),
-        eventCount: list.length,
-        averageRings,
-        bestRings,
-        seasonEventTotal: seasonTotal,
-        province: null,
-      };
-    });
-
-    const rows = sortRankRowsForDiscipline(unsortedRows, discipline as Discipline);
+    const rows: RankRow[] = buildRankRows(scores, discipline as Discipline).map((row) => ({
+      ...row,
+      seasonEventTotal: seasonTotal,
+      province: null,
+    }));
 
     const userIdSet = new Set(
       rows.map((r) => r.userId).filter((id): id is string => Boolean(id))
