@@ -1,345 +1,121 @@
-import React, { useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
-import Link from 'next/link';
 import type { GetStaticProps } from 'next';
-import {
-  Accordion,
-  AccordionButton,
-  AccordionIcon,
-  AccordionItem,
-  AccordionPanel,
-  Badge,
-  Box,
-  Button,
-  Card,
-  CardBody,
-  Heading,
-  HStack,
-  Icon,
-  SimpleGrid,
-  Text,
-  VStack,
-} from '@chakra-ui/react';
-import { FiDownload, FiFileText, FiShield, FiTarget, FiAlertTriangle } from 'react-icons/fi';
 import Layout from '../components/layout/Layout';
 import PublicPageShell from '@/components/layout/PublicPageShell';
 import RuleFinder from '@/components/rules/RuleFinder';
-import PdfActionButtons from '@/components/rules/PdfActionButtons';
+import RuleQuickAnswers from '@/components/rules/RuleQuickAnswers';
 import { RULES_INDEX_META } from '@/data/rulesIndexMeta';
-import {
-  issfRuleCategories,
-  issfRuleDocuments,
-  issfSourceUrl,
-  type IssfRuleDocument,
-} from '@/data/issf-rules';
-import { downloadLabelForDocument, formatFileSize } from '@/lib/rulesDownloads';
+import { issfRuleDocuments, issfSourceUrl } from '@/data/issf-rules';
+import { absoluteUrl } from '@/lib/siteUrl';
+import { downloadFileName, formatFileSize } from '@/lib/rulesDownloads';
+import { groupLibrary, libraryTitle } from '@/lib/rulesLibrary';
 import { readIssfLocalFileSizes } from '@/lib/issfRuleFileSizes';
 
-function displayTitle(title: string) {
-  return title.replace(/\.(pdf|docx|xlsx|zip)$/i, '');
-}
+const LIBRARY = groupLibrary(issfRuleDocuments);
+const CHECKED_ON = new Date(RULES_INDEX_META.lastCheckedAgainstIssf).toLocaleDateString('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const textLink = 'font-semibold text-satrf-green underline underline-offset-4 hover:text-satrf-navy';
 
-function categoryIcon(category: string) {
-  switch (category) {
-    case 'rifle':
-      return FiTarget;
-    case 'integrity':
-    case 'safeguarding':
-    case 'doping':
-      return FiShield;
-    case 'disciplinary':
-      return FiAlertTriangle;
-    default:
-      return FiFileText;
-  }
-}
-
-function pdfHref(doc: IssfRuleDocument) {
-  return doc.localPath ?? doc.pdfUrl;
-}
-
-const PRIORITY_CATEGORIES = ['rulebook', 'rifle', 'technical'];
-const CURRENT_RULEBOOK_PATH =
-  '/documents/issf/issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026.pdf';
-
-function statusRank(status?: IssfRuleDocument['status']) {
-  if (status === 'current') return 0;
-  if (status === 'superseded') return 2;
-  return 1;
-}
-
-type RulesPageProps = {
-  fileSizes?: Record<string, number>;
-};
-
-export default function RulesPage({ fileSizes = {} }: RulesPageProps) {
-  const libraryRef = useRef<HTMLDivElement>(null);
-  const [libraryFilter, setLibraryFilter] = useState('all');
-  const [showAllInCategory, setShowAllInCategory] = useState<Record<string, boolean>>({});
-
-  const categories = useMemo(
-    () =>
-      issfRuleCategories.filter(
-        (cat) => cat.id === 'all' || issfRuleDocuments.some((doc) => doc.category === cat.id),
-      ),
-    [],
-  );
-
-  const grouped = useMemo(() => {
-    const docs =
-      libraryFilter === 'all'
-        ? issfRuleDocuments
-        : issfRuleDocuments.filter((d) => d.category === libraryFilter);
-    const map = new Map<string, IssfRuleDocument[]>();
-    for (const doc of docs) {
-      const list = map.get(doc.category) || [];
-      list.push(doc);
-      map.set(doc.category, list);
-    }
-    const order = [
-      ...PRIORITY_CATEGORIES,
-      ...categories.map((c) => c.id).filter((id) => id !== 'all' && !PRIORITY_CATEGORIES.includes(id)),
-    ];
-    return order
-      .filter((id) => map.has(id))
-      .map((id) => ({
-        id,
-        name: categories.find((c) => c.id === id)?.name || id,
-        docs: (map.get(id) || []).slice().sort((a, b) => statusRank(a.status) - statusRank(b.status)),
-      }));
-  }, [categories, libraryFilter]);
-
-  const handleDownloadAll = () => {
-    const hrefs = issfRuleDocuments.map((doc) => doc.localPath).filter((href): href is string => Boolean(href));
-    hrefs.forEach((href, i) => {
-      window.setTimeout(() => {
-        const a = document.createElement('a');
-        a.href = href;
-        a.download = href.split('/').pop() || 'document.pdf';
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }, i * 200);
-    });
-  };
-
-  const rb = RULES_INDEX_META.currentRulebook;
+export default function RulesPage({ fileSizes = {} }: { fileSizes?: Record<string, number> }) {
+  const { title, effectiveDate, localPath } = RULES_INDEX_META.currentRulebook;
 
   return (
     <Layout>
       <Head>
-        <title>ISSF Rifle Rules &amp; Rule Finder | SATRF</title>
+        <title>Target Rifle Rules and Rule Book Search | SATRF</title>
         <meta
           name="description"
-          content="Search ISSF rifle rules for 50 m 3-position, prone, competition timing, sighting, clothing, rifle equipment, equipment control, finals and more."
+          content="Match times, shots, rifle weight and clothing rules for 50 m prone and 3-position, with a search through the official ISSF rule book."
         />
+        <link rel="canonical" href={absoluteUrl('/rules')} />
       </Head>
       <PublicPageShell>
-        <VStack align="stretch" spacing={8}>
-          <Box as="nav" aria-label="Breadcrumb" fontSize="sm" color="text.muted">
-            <HStack as="ol" spacing={2} listStyleType="none" m={0} p={0}>
-              <Box as="li">
-                <Box as={Link} href="/" color="brand" _hover={{ textDecoration: 'underline' }}>
-                  Home
-                </Box>
-              </Box>
-              <Box as="li" aria-hidden>
-                &gt;
-              </Box>
-              <Box as="li" color="text.primary" fontWeight="medium" aria-current="page">
-                Rules
-              </Box>
-            </HStack>
-          </Box>
+        <h1 className="font-heading text-4xl font-bold tracking-tight text-satrf-navy">Rules</h1>
+        <p className="mt-3 max-w-2xl text-lg text-satrf-grayBlue">
+          The rules shooters ask about most, and a search through the official ISSF rule book for 50&nbsp;m
+          prone and 3-position.
+        </p>
 
-          <Box>
-            <Text textStyle="eyebrow">Rules &amp; Competition Reference</Text>
-            <Heading as="h1" size="xl" mt={1}>
-              ISSF Rules &amp; Rule Finder
-            </Heading>
-            <Text color="text.muted" fontSize="lg" mt={3} maxW="3xl">
-              Search rifle rules by discipline, topic, equipment or rule number. Find competition
-              timing, shooting positions, clothing requirements, equipment control, finals
-              procedures and more.
-            </Text>
-            <Text fontSize="sm" color="text.muted" mt={3} maxW="3xl">
-              SATRF provides this searchable reference for convenience. Official ISSF documentation
-              remains authoritative where ISSF rules apply.
-            </Text>
-          </Box>
+        <RuleFinder>
+          <RuleQuickAnswers />
+        </RuleFinder>
 
-          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-            <Card data-testid="current-rulebook">
-              <CardBody>
-                <HStack justify="space-between" mb={2}>
-                  <Heading size="sm">Current ISSF Rule Book</Heading>
-                  <Badge colorScheme="green">CURRENT</Badge>
-                </HStack>
-                <Text fontWeight="medium">{rb.title}</Text>
-                <Text fontSize="sm" color="text.muted">
-                  {rb.edition}
-                </Text>
-                <Text fontSize="sm" color="text.muted">
-                  {rb.print} · Effective {rb.effectiveDate}
-                </Text>
-                <Text fontSize="xs" color="text.muted" mt={2}>
-                  Last checked against ISSF: {RULES_INDEX_META.lastCheckedAgainstIssf} (manual
-                  check, not live sync)
-                </Text>
-                <Box mt={4}>
-                  <PdfActionButtons
-                    openHref={CURRENT_RULEBOOK_PATH}
-                    openLabel="Open Rule Book"
-                    downloadHref={CURRENT_RULEBOOK_PATH}
-                    downloadLabel="Download PDF"
-                    officialHref={issfSourceUrl}
-                    officialLabel="View on ISSF"
-                  />
-                </Box>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody>
-                <Heading size="sm" mb={2}>
-                  Discipline coverage
-                </Heading>
-                <Text fontSize="sm" color="text.muted">
-                  SATRF competitions use the rule set applicable to each discipline. ISSF
-                  documentation on this page applies to relevant ISSF-style rifle events (50 m
-                  prone and 50 m Rifle 3 Positions). F-Class Open and F-TR are a separate
-                  target-rifle family and are not governed by these ISSF rifle results.
-                </Text>
-                <Text fontSize="sm" color="text.muted" mt={3}>
-                  F-Class rule PDFs are not currently hosted here. Check the event listing for the
-                  applicable competition rules.
-                </Text>
-              </CardBody>
-            </Card>
-          </SimpleGrid>
+        <section aria-labelledby="book-heading" className="mt-12">
+          <h2 id="book-heading" className="font-heading text-2xl font-bold text-satrf-navy">
+            Official documents
+          </h2>
+          <div
+            data-testid="current-rulebook"
+            className="mt-5 flex flex-col gap-5 rounded-lg bg-white p-5 shadow-sm sm:p-6 md:flex-row md:items-center md:justify-between"
+          >
+            <div>
+              <h3 className="font-heading text-xl font-bold text-satrf-green">{title}</h3>
+              <p className="mt-1 text-satrf-darkGray">In force since {effectiveDate}.</p>
+              <p className="mt-1 text-sm text-satrf-grayBlue">
+                We last compared it with the <a href={issfSourceUrl} target="_blank" rel="noopener noreferrer" className={textLink}>ISSF website</a> on {CHECKED_ON}.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <a
+                href={localPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-md bg-satrf-green px-6 font-semibold text-white hover:bg-satrf-navy"
+              >
+                Open the rule book
+              </a>
+              <a
+                href={localPath}
+                download={downloadFileName(localPath)}
+                className="inline-flex min-h-[48px] items-center justify-center rounded-md border border-satrf-green px-6 font-semibold text-satrf-green hover:bg-satrf-green hover:text-white"
+              >
+                Download it
+              </a>
+            </div>
+          </div>
 
-          <RuleFinder onOpenLibrary={() => libraryRef.current?.scrollIntoView({ behavior: 'smooth' })} />
+          <div className="mt-5 divide-y divide-[#E3E8E5] rounded-lg bg-white px-5 shadow-sm sm:px-6">
+            {LIBRARY.map(({ name, docs }) => (
+              <details key={name}>
+                <summary className="min-h-[56px] cursor-pointer py-4 font-semibold text-satrf-navy">
+                  {name} <span className="font-normal text-satrf-grayBlue">({docs.length})</span>
+                </summary>
+                <ul className="m-0 list-none p-0 pb-4">
+                  {docs.map((doc) => (
+                    <li key={doc.id} className="py-2">
+                      <a href={doc.localPath ?? doc.pdfUrl} target="_blank" rel="noopener noreferrer" className={textLink}>
+                        {libraryTitle(doc.title)}
+                      </a>
+                      <span className="text-sm text-satrf-grayBlue">
+                        {doc.status === 'superseded' && ' Old version, no longer in force.'}
+                        {fileSizes[doc.id] ? ` ${formatFileSize(fileSizes[doc.id])}` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </section>
 
-          <Box ref={libraryRef} id="official-documents">
-            <Heading as="h2" size="lg" mb={2}>
-              Official documents
-            </Heading>
-            <Text fontSize="sm" color="text.muted" mb={4}>
-              SATRF hosts local copies for convenient access. Always consult the current official
-              ISSF publication where rule interpretation or version conflicts arise. This Rule
-              Finder is a navigation aid; official ISSF publications and applicable SATRF
-              competition documentation remain authoritative.
-            </Text>
-            <HStack spacing={2} flexWrap="wrap" mb={4}>
-              {categories.map((cat) => (
-                <Button
-                  key={cat.id}
-                  size="sm"
-                  variant={libraryFilter === cat.id ? 'satrf' : 'satrfOutline'}
-                  onClick={() => setLibraryFilter(cat.id)}
-                >
-                  {cat.name}
-                </Button>
-              ))}
-            </HStack>
-            <Button
-              size="sm"
-              variant="satrfOutline"
-              leftIcon={<FiDownload />}
-              mb={2}
-              minH="44px"
-              onClick={handleDownloadAll}
-            >
-              Download all PDFs
-            </Button>
-            <Text fontSize="xs" color="text.muted" mb={4}>
-              Starts a separate browser download for each locally hosted file. Browsers may ask you
-              to allow multiple downloads.
-            </Text>
-            <Accordion allowMultiple defaultIndex={[0, 1, 2]}>
-              {grouped.map((group) => {
-                const expanded = showAllInCategory[group.id];
-                const visible = expanded ? group.docs : group.docs.slice(0, 8);
-                return (
-                  <AccordionItem key={group.id}>
-                    <AccordionButton minH="48px">
-                      <Box flex="1" textAlign="left" fontWeight="semibold">
-                        {group.name}{' '}
-                        <Text as="span" fontWeight="normal" color="text.muted">
-                          ({group.docs.length})
-                        </Text>
-                      </Box>
-                      <AccordionIcon />
-                    </AccordionButton>
-                    <AccordionPanel pb={4}>
-                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
-                        {visible.map((doc) => {
-                          const sizeLabel = formatFileSize(fileSizes[doc.id]);
-                          return (
-                            <Card key={doc.id} size="sm">
-                              <CardBody>
-                                <HStack align="start" spacing={3}>
-                                  <Icon as={categoryIcon(doc.category)} mt={1} color="brand" />
-                                  <Box minW={0}>
-                                    <Heading size="xs">{displayTitle(doc.title)}</Heading>
-                                    <Text fontSize="xs" color="text.muted" mt={1}>
-                                      {doc.section}
-                                      {doc.edition ? ` · ${doc.edition}` : ''}
-                                      {doc.effectiveDate ? ` · Effective ${doc.effectiveDate}` : ''}
-                                      {sizeLabel ? ` · ${sizeLabel}` : ''}
-                                    </Text>
-                                    {doc.status === 'superseded' && (
-                                      <Badge mt={1} colorScheme="orange">
-                                        ARCHIVE / SUPERSEDED
-                                      </Badge>
-                                    )}
-                                    {doc.status === 'current' && (
-                                      <Badge mt={1} colorScheme="green">
-                                        CURRENT
-                                      </Badge>
-                                    )}
-                                    <Box mt={3}>
-                                      <PdfActionButtons
-                                        openHref={pdfHref(doc)}
-                                        openLabel="Open"
-                                        downloadHref={doc.localPath}
-                                        downloadLabel={downloadLabelForDocument(doc.title)}
-                                        officialHref={doc.webUrl}
-                                        officialLabel="Official Source"
-                                      />
-                                    </Box>
-                                  </Box>
-                                </HStack>
-                              </CardBody>
-                            </Card>
-                          );
-                        })}
-                      </SimpleGrid>
-                      {group.docs.length > 8 && (
-                        <Button
-                          mt={3}
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setShowAllInCategory((s) => ({ ...s, [group.id]: !s[group.id] }))
-                          }
-                        >
-                          {expanded ? 'Show fewer' : `Show all ${group.docs.length}`}
-                        </Button>
-                      )}
-                    </AccordionPanel>
-                  </AccordionItem>
-                );
-              })}
-            </Accordion>
-          </Box>
-        </VStack>
+        <section aria-labelledby="fclass-heading" className="mt-12">
+          <h2 id="fclass-heading" className="font-heading text-2xl font-bold text-satrf-navy">
+            Shooting F-Class?
+          </h2>
+          <p className="mt-2 max-w-3xl text-satrf-darkGray">
+            F-Class Open and F-TR have their own rules, and the ISSF rules on this page do not apply to them.
+            We do not have those rules on the website yet. Please look at the details of your event.
+          </p>
+        </section>
       </PublicPageShell>
     </Layout>
   );
 }
 
-export const getStaticProps: GetStaticProps<RulesPageProps> = async () => {
-  return { props: { fileSizes: readIssfLocalFileSizes() } };
-};
-
+export const getStaticProps: GetStaticProps = async () => ({
+  props: { fileSizes: readIssfLocalFileSizes() },
+});

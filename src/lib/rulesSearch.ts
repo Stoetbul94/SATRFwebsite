@@ -95,7 +95,10 @@ export function scoreEntry(entry: RuleSearchEntry, query: string): number {
 
   if (/^\d+(\.\d+)+$/.test(rawQ) && rule) {
     if (rule === rawQ) score += 500;
-    else if (rule.startsWith(`${rawQ}.`) || rawQ.startsWith(`${rule}.`)) score += 220;
+    else if (rule.startsWith(`${rawQ}.`)) score += 220;
+    else if (rawQ.startsWith(`${rule}.`)) score += 100;
+    // The rule itself comes before a guide that explains it.
+    if (score > 0 && entry.documentId.startsWith('issf-rule-book')) score += 100;
   }
 
   const tokens = rawQ.split(' ').filter(Boolean);
@@ -152,9 +155,27 @@ export function scoreEntry(entry: RuleSearchEntry, query: string): number {
   return score;
 }
 
+/**
+ * Contents page and the alphabetical lists at the end of the chapters. They only repeat rule
+ * numbers and would come before the rule itself. Check these pages when a new book is added;
+ * a test does it too.
+ */
+const LIST_PAGES: Record<string, [number, number][]> = {
+  'issf-rule-book-2026-edition-2025-second-print-07-2026-effective-1-july-2026': [
+    [182, 182],
+    [304, 317],
+    [320, 320],
+    [344, 348],
+  ],
+};
+
+function isListPage({ documentId, page = 0 }: RuleSearchEntry) {
+  return (LIST_PAGES[documentId] ?? []).some(([from, to]) => page >= from && page <= to);
+}
+
 export function searchRules(entries: RuleSearchEntry[], options: SearchOptions = {}) {
   const { q = '', topic, discipline, documentId, includeHistorical = false, limit = 40 } = options;
-  let pool = entries;
+  let pool = entries.filter((e) => !isListPage(e));
   if (!includeHistorical) {
     pool = pool.filter((e) => e.status !== 'superseded');
   }

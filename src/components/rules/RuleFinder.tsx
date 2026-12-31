@@ -1,32 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
-import {
-  Badge,
-  Box,
-  Button,
-  Card,
-  CardBody,
-  Heading,
-  HStack,
-  Icon,
-  Input,
-  InputGroup,
-  InputLeftElement,
-  SimpleGrid,
-  Spinner,
-  Text,
-  VStack,
-} from '@chakra-ui/react';
 import { FiSearch } from 'react-icons/fi';
-import {
-  CLOTHING_SUBTOPICS,
-  DISCIPLINE_SHORTCUTS,
-  EXAMPLE_QUERIES,
-  PRONE_SUBTOPICS,
-  QUESTION_SHORTCUTS,
-  THREE_P_SUBTOPICS,
-  TOPIC_SHORTCUTS,
-} from '@/data/rulesTaxonomy';
+import { EXAMPLE_QUERIES, TOPIC_SHORTCUTS } from '@/data/rulesTaxonomy';
 import {
   excerptAround,
   highlightParts,
@@ -34,370 +10,190 @@ import {
   type RuleSearchEntry,
   type RulesIndexPayload,
 } from '@/lib/rulesSearch';
-import { downloadLabelForDocument, officialSourceHref, ruleViewerHref, stripHash } from '@/lib/rulesDownloads';
-import PdfActionButtons from '@/components/rules/PdfActionButtons';
+import { ruleViewerHref } from '@/lib/rulesDownloads';
 
-type Props = {
-  onOpenLibrary?: () => void;
-};
+const DISCIPLINES = [
+  { id: '50m-rifle-prone', label: '50 m prone' },
+  { id: '50m-rifle-3p', label: '50 m 3-position' },
+];
+const PAGE_SIZE = 8;
+const MOST = 40;
+const fieldClass =
+  'min-h-[48px] w-full rounded-md border border-[#9FB0A7] bg-white px-3 text-base text-satrf-navy focus:border-satrf-green focus:outline-none focus:ring-2 focus:ring-satrf-green';
+const linkClass =
+  'min-h-[44px] font-semibold text-satrf-green underline underline-offset-4 hover:text-satrf-navy';
 
-export default function RuleFinder({ onOpenLibrary }: Props) {
+const one = (value: string | string[] | undefined, other = '') => (typeof value === 'string' ? value : other);
+
+/** The search box. The rest of the page (children) makes room for the results during a search. */
+export default function RuleFinder({ children }: { children?: ReactNode }) {
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [payload, setPayload] = useState<RulesIndexPayload | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
+  const [search, setSearch] = useState('');
   const [topic, setTopic] = useState('all');
   const [discipline, setDiscipline] = useState('all');
-  const [hydrated, setHydrated] = useState(false);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [ready, setReady] = useState(false);
+  const active = search !== '' || topic !== 'all' || discipline !== 'all';
+
+  // The search is kept in the address, so Back returns to the same results.
+  useEffect(() => {
+    if (!router.isReady || ready) return;
+    const start = one(router.query.q);
+    setQ(start);
+    setSearch(start.trim());
+    setTopic(one(router.query.topic, 'all'));
+    setDiscipline(one(router.query.discipline, 'all'));
+    setReady(true);
+  }, [router.isReady, router.query, ready]);
 
   useEffect(() => {
-    let cancelled = false;
-    if (typeof fetch === 'undefined') {
-      setLoadError(true);
-      return;
-    }
-    fetch('/data/rules-search-index.json')
-      .then((r) => {
-        if (!r.ok) throw new Error('index missing');
-        return r.json();
-      })
-      .then((data: RulesIndexPayload) => {
-        if (!cancelled) setPayload(data);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!router.isReady || hydrated) return;
-    const query = router.query;
-    if (typeof query.q === 'string') setQ(query.q);
-    if (typeof query.topic === 'string') setTopic(query.topic);
-    if (typeof query.discipline === 'string') setDiscipline(query.discipline);
-    setHydrated(true);
-  }, [router.isReady, router.query, hydrated]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(q), 200);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSearch(q.trim()), 250);
+    return () => clearTimeout(timer);
   }, [q]);
 
   useEffect(() => {
-    if (!hydrated || !router.isReady) return;
-    const nextQuery: Record<string, string> = {};
-    if (debouncedQ.trim()) nextQuery.q = debouncedQ.trim();
-    if (topic !== 'all') nextQuery.topic = topic;
-    if (discipline !== 'all') nextQuery.discipline = discipline;
-    const same =
-      JSON.stringify(nextQuery) ===
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(router.query).filter(([k, v]) =>
-            ['q', 'topic', 'discipline'].includes(k) && typeof v === 'string',
-          ),
-        ),
-      );
-    if (same) return;
-    void router.replace({ pathname: '/rules', query: nextQuery }, undefined, { shallow: true, scroll: false });
-  }, [debouncedQ, topic, discipline, hydrated, router]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) return;
-      e.preventDefault();
-      inputRef.current?.focus();
+    if (!ready) return;
+    setShown(PAGE_SIZE);
+    const query = {
+      ...(search ? { q: search } : {}),
+      ...(topic !== 'all' ? { topic } : {}),
+      ...(discipline !== 'all' ? { discipline } : {}),
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    if (new URLSearchParams(query).toString() === new URLSearchParams(window.location.search).toString()) return;
+    void router.replace({ pathname: '/rules', query }, undefined, { shallow: true, scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the router changes on every replace
+  }, [search, topic, discipline, ready]);
 
-  const results = useMemo(() => {
-    if (!payload) return [];
-    const hasQuery = debouncedQ.trim().length > 0;
-    const hasFilter = topic !== 'all' || discipline !== 'all';
-    if (!hasQuery && !hasFilter) return [];
-    return searchRules(payload.entries, {
-      q: debouncedQ,
-      topic,
-      discipline,
-      limit: 40,
-    });
-  }, [payload, debouncedQ, topic, discipline]);
+  // The text of the rule book is large, so it is only fetched for someone who searches.
+  const wanted = active || q !== '';
+  useEffect(() => {
+    if (!wanted || payload) return;
+    let cancelled = false;
+    setLoadError(false);
+    fetch('/data/rules-search-index.json')
+      .then((response) => {
+        if (!response.ok) throw new Error('index missing');
+        return response.json();
+      })
+      .then((data: RulesIndexPayload) => !cancelled && setPayload(data))
+      .catch(() => !cancelled && setLoadError(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, payload]);
 
-  const runSearch = useCallback((value: string, next?: { topic?: string; discipline?: string }) => {
-    setQ(value);
-    if (next?.topic) setTopic(next.topic);
-    if (next?.discipline) setDiscipline(next.discipline);
-  }, []);
+  const results = useMemo(
+    () => (payload && active ? searchRules(payload.entries, { q: search, topic, discipline, limit: MOST }) : []),
+    [payload, active, search, topic, discipline]
+  );
 
-  const showResults = debouncedQ.trim() || topic !== 'all' || discipline !== 'all';
+  const clear = () => {
+    setQ('');
+    setSearch('');
+    setTopic('all');
+    setDiscipline('all');
+  };
 
   return (
-    <VStack align="stretch" spacing={6}>
-      <Box
-        position={{ base: 'static', md: 'sticky' }}
-        top={{ md: '72px' }}
-        zIndex={5}
-        bg="bg.canvas"
-        py={{ md: 2 }}
-      >
-        <InputGroup size="lg">
-          <InputLeftElement pointerEvents="none" h="100%">
-            <Icon as={FiSearch} color="text.muted" />
-          </InputLeftElement>
-          <Input
-            ref={inputRef}
-            aria-label="Search ISSF rifle rules"
-            placeholder='Search rules — e.g. “3P timing”, “prone sighters”, “shooting jacket”, “rifle weight”...'
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            bg="bg.surface"
-            fontSize={{ base: 'md', md: 'lg' }}
-            h={{ base: '52px', md: '56px' }}
-          />
-        </InputGroup>
-        <Text fontSize="xs" color="text.muted" mt={2}>
-          Press <Badge variant="subtle">/</Badge> to focus search. Try:{' '}
-          {EXAMPLE_QUERIES.map((ex) => (
-            <Button key={ex} variant="link" size="xs" mr={2} onClick={() => runSearch(ex)}>
-              {ex}
-            </Button>
-          ))}
-        </Text>
-      </Box>
-
-      <Box>
-        <Heading size="sm" mb={3}>
-          Quick find by discipline
-        </Heading>
-        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
-          {DISCIPLINE_SHORTCUTS.map((d) => (
-            <Card
-              key={d.id}
-              as="button"
-              textAlign="left"
-              cursor="pointer"
-              borderWidth="1px"
-              borderColor={discipline === d.id ? 'brand' : 'border.subtle'}
-              onClick={() => {
-                setDiscipline(d.id);
-                if (d.search) setQ(d.search);
-              }}
-              _focusVisible={{ outline: '2px solid', outlineColor: 'satrf.gold.400' }}
-            >
-              <CardBody py={4}>
-                <Heading size="sm">{d.title}</Heading>
-                <Text fontSize="sm" color="text.muted" mt={1}>
-                  {d.blurb}
-                </Text>
-              </CardBody>
-            </Card>
-          ))}
-        </SimpleGrid>
-      </Box>
-
-      {discipline === '50m-rifle-3p' && (
-        <HStack overflowX="auto" spacing={2} pb={1}>
-          {THREE_P_SUBTOPICS.map((s) => (
-            <Button key={s.label} size="sm" flexShrink={0} variant="satrfOutline" onClick={() => runSearch(s.q)}>
-              {s.label}
-            </Button>
-          ))}
-        </HStack>
-      )}
-      {discipline === '50m-rifle-prone' && (
-        <HStack overflowX="auto" spacing={2} pb={1}>
-          {PRONE_SUBTOPICS.map((s) => (
-            <Button key={s.label} size="sm" flexShrink={0} variant="satrfOutline" onClick={() => runSearch(s.q)}>
-              {s.label}
-            </Button>
-          ))}
-        </HStack>
-      )}
-
-      <Box>
-        <Heading size="sm" mb={3}>
-          Quick find by topic
-        </Heading>
-        <HStack overflowX="auto" spacing={2} pb={1} flexWrap={{ md: 'wrap' }}>
-          <Button
-            size="sm"
-            variant={topic === 'all' ? 'satrf' : 'satrfOutline'}
-            onClick={() => setTopic('all')}
-          >
-            All topics
-          </Button>
-          {TOPIC_SHORTCUTS.map((t) => (
-            <Button
-              key={t.id}
-              size="sm"
-              flexShrink={0}
-              variant={topic === t.id ? 'satrf' : 'satrfOutline'}
-              onClick={() => setTopic(t.id)}
-            >
-              {t.label}
-            </Button>
-          ))}
-        </HStack>
-        {topic === 'clothing' && (
-          <HStack overflowX="auto" spacing={2} mt={3} pb={1}>
-            {CLOTHING_SUBTOPICS.map((s) => (
-              <Button key={s.label} size="sm" flexShrink={0} variant="satrfOutline" onClick={() => runSearch(s.q, { topic: 'clothing' })}>
-                {s.label}
-              </Button>
+    <>
+      <form role="search" className="mt-6 rounded-lg bg-satrf-green p-4 sm:p-6" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
+        <div className="grid gap-3 md:grid-cols-[1fr_13rem_12rem]">
+          <div className="relative">
+            <FiSearch aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-satrf-grayBlue" />
+            <input
+              type="search"
+              aria-label="Search the rule book"
+              placeholder="A word or a rule number"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className={`${fieldClass} pl-11`}
+            />
+          </div>
+          <select aria-label="Topic" value={topic} onChange={(e) => setTopic(e.target.value)} className={fieldClass}>
+            <option value="all">All topics</option>
+            {TOPIC_SHORTCUTS.map(({ id, label }) => (
+              <option key={id} value={id}>{label}</option>
             ))}
-          </HStack>
+          </select>
+          <select aria-label="Match" value={discipline} onChange={(e) => setDiscipline(e.target.value)} className={fieldClass}>
+            <option value="all">All matches</option>
+            {DISCIPLINES.map(({ id, label }) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </div>
+        {!active && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 text-white/85">
+            For example:
+            {EXAMPLE_QUERIES.map((example) => (
+              <button key={example} type="button" className="min-h-[44px] font-semibold text-white underline underline-offset-4 hover:text-[#F0C04F]" onClick={() => { setQ(example); setSearch(example); }}>
+                {example}
+              </button>
+            ))}
+          </p>
         )}
-      </Box>
+      </form>
 
-      <Box>
-        <Heading size="sm" mb={2}>
-          Common questions
-        </Heading>
-        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={2}>
-          {QUESTION_SHORTCUTS.map((item) => (
-            <Button
-              key={item.label}
-              variant="ghost"
-              justifyContent="flex-start"
-              height="auto"
-              py={2}
-              whiteSpace="normal"
-              onClick={() => runSearch(item.q)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </SimpleGrid>
-      </Box>
-
-      {loadError && (
-        <Text color="red.500">Rule index could not be loaded. Browse official documents below.</Text>
-      )}
-      {!payload && !loadError && (
-        <HStack>
-          <Spinner size="sm" />
-          <Text fontSize="sm" color="text.muted">
-            Loading searchable rule index…
-          </Text>
-        </HStack>
-      )}
-
-      {showResults && payload && (
-        <Box>
-          <Text fontSize="sm" color="text.muted" aria-live="polite" mb={3}>
-            {results.length} matching rule section{results.length === 1 ? '' : 's'}
-            {debouncedQ.trim() ? ` for “${debouncedQ.trim()}”` : ''}
-          </Text>
-          {results.length === 0 ? (
-            <Card>
-              <CardBody>
-                <Text fontWeight="semibold">No rules found{debouncedQ.trim() ? ` for “${debouncedQ.trim()}”` : ''}.</Text>
-                <Text fontSize="sm" color="text.muted" mt={2}>
-                  Try a different term, browse by discipline, or open official documents.
-                </Text>
-                <HStack mt={3} spacing={2} flexWrap="wrap">
-                  <Button size="sm" variant="satrfOutline" onClick={() => { setQ(''); setTopic('all'); setDiscipline('all'); }}>
-                    Clear search
-                  </Button>
-                  <Button size="sm" variant="satrfOutline" onClick={() => onOpenLibrary?.()}>
-                    Browse official documents
-                  </Button>
-                </HStack>
-              </CardBody>
-            </Card>
-          ) : (
-            <VStack align="stretch" spacing={3}>
-              {results.map((entry) => (
-                <ResultCard key={entry.id} entry={entry} query={debouncedQ} />
-              ))}
-            </VStack>
+      {active ? (
+        <section aria-label="Search results" className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-6">
+            <p aria-live="polite" className="font-semibold text-satrf-navy">
+              {loadError
+                ? 'The search could not be loaded. Please try again later, or open the rule book.'
+                : !payload
+                  ? 'Searching the rule book…'
+                  : results.length === 0
+                    ? 'Nothing found. Try another word, or fewer choices.'
+                    : results.length === MOST
+                      ? `The best ${MOST} results`
+                      : `${results.length} ${results.length === 1 ? 'result' : 'results'}`}
+            </p>
+            <button type="button" className={linkClass} onClick={clear}>
+              Clear the search
+            </button>
+          </div>
+          <ol className="m-0 mt-3 list-none space-y-3 p-0">
+            {results.slice(0, shown).map((entry) => (
+              <Result key={entry.id} entry={entry} query={search} />
+            ))}
+          </ol>
+          {results.length > shown && (
+            <button type="button" className={`${linkClass} mt-4`} onClick={() => setShown(MOST)}>
+              Show all {results.length} results
+            </button>
           )}
-        </Box>
+        </section>
+      ) : (
+        children
       )}
-    </VStack>
+    </>
   );
 }
 
-function ResultCard({ entry, query }: { entry: RuleSearchEntry; query: string }) {
-  const excerpt = excerptAround(entry.text, query);
-  const parts = highlightParts(excerpt, query);
+function Result({ entry, query }: { entry: RuleSearchEntry; query: string }) {
+  const { pdfUrl, page, ruleNumber, heading, documentTitle, text } = entry;
+  const place = [ruleNumber && `Rule ${ruleNumber}`, page && `page ${page}`].filter(Boolean).join(', ');
   return (
-    <Card>
-      <CardBody>
-        <HStack justify="space-between" align="start" flexWrap="wrap" gap={2}>
-          <Box>
-            <Heading as="h3" size="sm">
-              {entry.ruleNumber ? `${entry.ruleNumber} — ` : ''}
-              {entry.heading || 'Rule excerpt'}
-            </Heading>
-            <Text fontSize="sm" color="text.muted" mt={1}>
-              {entry.documentTitle}
-              {entry.documentPrint ? ` · ${entry.documentPrint}` : ''}
-              {entry.effectiveDate ? ` · Effective ${entry.effectiveDate}` : ''}
-              {entry.page ? ` · Page ${entry.page}` : ''}
-            </Text>
-          </Box>
-          <Badge colorScheme="green">CURRENT</Badge>
-        </HStack>
-        <Text fontSize="sm" mt={3} lineHeight="tall">
-          {parts.map((p, i) =>
-            p.hit ? (
-              <Box as="mark" key={i} bg="satrf.gold.200" px="0.5">
-                {p.t}
-              </Box>
-            ) : (
-              <Box as="span" key={i}>
-                {p.t}
-              </Box>
-            ),
-          )}
-        </Text>
-        <HStack mt={2} spacing={2} flexWrap="wrap">
-          {(entry.topicTags || []).slice(0, 4).map((tag) => (
-            <Badge key={tag} variant="subtle">
-              {tag}
-            </Badge>
-          ))}
-        </HStack>
-        <Box mt={4}>
-          <PdfActionButtons
-            openHref={ruleViewerHref({
-              pdfUrl: entry.pdfUrl,
-              page: entry.page,
-              ruleNumber: entry.ruleNumber,
-              heading: entry.heading,
-            })}
-            openInNewTab={false}
-            openLabel={
-              entry.page ? (
-                <>
-                  <Box as="span" display={{ base: 'inline', md: 'none' }}>
-                    Open rule (page {entry.page})
-                  </Box>
-                  <Box as="span" display={{ base: 'none', md: 'inline' }}>
-                    Open at page {entry.page}
-                  </Box>
-                </>
-              ) : (
-                'Open rule'
-              )
-            }
-            downloadHref={stripHash(entry.pdfUrl)}
-            downloadLabel={downloadLabelForDocument(entry.documentTitle)}
-            officialHref={officialSourceHref(entry)}
-            officialLabel="Official ISSF Source"
-          />
-        </Box>
-      </CardBody>
-    </Card>
+    <li className="rounded-lg bg-white p-5 shadow-sm">
+      <Link
+        href={ruleViewerHref({ pdfUrl, page, ruleNumber, heading })}
+        className="font-heading text-lg font-bold text-satrf-green underline underline-offset-4 hover:text-satrf-navy"
+      >
+        {place.charAt(0).toUpperCase() + place.slice(1)}
+      </Link>
+      <p className="mt-0.5 text-sm text-satrf-grayBlue">{documentTitle}</p>
+      <p className="mt-2 leading-relaxed text-satrf-darkGray">
+        {highlightParts(excerptAround(text, query), query).map((part, i) =>
+          part.hit ? (
+            <mark key={i} className="bg-[#F6E3B0] text-inherit">{part.t}</mark>
+          ) : (
+            <span key={i}>{part.t}</span>
+          )
+        )}
+      </p>
+    </li>
   );
 }

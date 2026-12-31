@@ -22,38 +22,6 @@ export type RuleTopic =
   | 'safety'
   | 'protests';
 
-export const DISCIPLINE_SHORTCUTS: {
-  id: RuleDiscipline;
-  title: string;
-  blurb: string;
-  search?: string;
-}[] = [
-  {
-    id: '50m-rifle-3p',
-    title: '50 m Rifle 3 Positions',
-    blurb: 'Kneeling · Prone · Standing · Timing · Sighting · Position change',
-    search: '3P',
-  },
-  {
-    id: '50m-rifle-prone',
-    title: '50 m Rifle Prone',
-    blurb: 'Position · Timing · Sighting · Sling · Equipment',
-    search: '50m prone',
-  },
-  {
-    id: 'rifle-general',
-    title: 'Rifle Equipment & Clothing',
-    blurb: 'Jacket · Trousers · Shoes · Glove · Rifle specifications',
-    search: 'shooting jacket',
-  },
-  {
-    id: 'general-technical',
-    title: 'General Technical Rules',
-    blurb: 'Range · Commands · Scoring · Penalties · Safety',
-    search: 'range commands',
-  },
-];
-
 export const TOPIC_SHORTCUTS: { id: RuleTopic; label: string }[] = [
   { id: 'timing', label: 'Competition Timing' },
   { id: 'preparation', label: 'Sighting & Preparation' },
@@ -72,38 +40,6 @@ export const TOPIC_SHORTCUTS: { id: RuleTopic; label: string }[] = [
   { id: 'safety', label: 'Safety' },
 ];
 
-export const CLOTHING_SUBTOPICS = [
-  { label: 'Shooting Jacket', q: 'shooting jacket' },
-  { label: 'Shooting Trousers', q: 'shooting trousers' },
-  { label: 'Shooting Shoes', q: 'shooting shoes' },
-  { label: 'Shooting Glove', q: 'shooting glove' },
-  { label: 'Underclothing', q: 'underclothing' },
-  { label: 'Stiffness', q: 'stiffness' },
-  { label: 'Thickness', q: 'thickness' },
-  { label: 'Equipment Control', q: 'equipment control' },
-];
-
-export const THREE_P_SUBTOPICS = [
-  { label: 'Qualification timing', q: '3P timing' },
-  { label: 'Preparation & sighting', q: 'preparation and sighting' },
-  { label: 'Kneeling', q: 'kneeling' },
-  { label: 'Prone', q: 'prone position' },
-  { label: 'Standing', q: 'standing position' },
-  { label: 'Position change', q: 'position change' },
-  { label: 'Finals', q: 'rifle finals' },
-  { label: 'Equipment', q: 'rifle equipment' },
-];
-
-export const PRONE_SUBTOPICS = [
-  { label: 'Competition timing', q: '50m prone timing' },
-  { label: 'Preparation', q: 'preparation time' },
-  { label: 'Sighting', q: 'prone sighters' },
-  { label: 'Prone position', q: 'prone position' },
-  { label: 'Sling', q: 'sling' },
-  { label: 'Rifle', q: 'rifle weight' },
-  { label: 'Clothing', q: 'shooting jacket' },
-];
-
 export const EXAMPLE_QUERIES = [
   '3P timing',
   'prone sighters',
@@ -111,15 +47,6 @@ export const EXAMPLE_QUERIES = [
   'rifle weight',
   'position change',
   'finals',
-];
-
-export const QUESTION_SHORTCUTS = [
-  { label: 'How long is a 3P match?', q: '3P timing' },
-  { label: 'What is the preparation and sighting time?', q: 'preparation and sighting' },
-  { label: 'What are the prone position rules?', q: 'prone position' },
-  { label: 'What are the shooting jacket requirements?', q: 'shooting jacket' },
-  { label: 'What rifle equipment is permitted?', q: 'rifle weight' },
-  { label: 'How does equipment control work?', q: 'equipment control' },
 ];
 
 /** Aliases mapped to ISSF terminology present in the current rulebook. */

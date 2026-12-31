@@ -55,6 +55,14 @@ describe('ISSF rule search', () => {
     expect(results[0].ruleNumber).toBe('7.7.4');
   });
 
+  it.each([
+    ['7.5.6', 338],
+    ['7.7.5', 343],
+    ['6.16.5.1', 264],
+  ])('opens rule %s at the rule itself, not at the list in the back', (q, page) => {
+    expect(searchRules(entries, { q, limit: 1 })[0].page).toBe(page);
+  });
+
   it('expands jacket aliases', () => {
     expect(expandQuery('jacket').some((v) => v.includes('shooting jacket'))).toBe(true);
   });
