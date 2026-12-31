@@ -53,4 +53,14 @@ describe('registrations', () => {
     ).toBe(true);
     expect(isEventRegistrationOpen({ status: 'open', maxParticipants: 0 }).open).toBe(true);
   });
+
+  it('stops entries at the closing time', () => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    expect(isEventRegistrationOpen({ status: 'open', registrationDeadline: at(-1000) })).toEqual({
+      open: false,
+      reason: 'Entries for this event have closed',
+    });
+    expect(isEventRegistrationOpen({ status: 'open', registrationDeadline: at(60_000) }).open).toBe(true);
+    expect(isEventRegistrationOpen({ status: 'open', registrationDeadline: null }).open).toBe(true);
+  });
 });

@@ -28,6 +28,7 @@ import {
   formatEventDate,
   hasCapacityLimit,
   capacityPercent,
+  formatClosingTime,
   getRibbonStatus,
   RIBBON_LABELS,
   RIBBON_COLORS,
@@ -135,8 +136,17 @@ export default function EventHeroCard({
                 />
               </Box>
             ) : (
-              <Text fontSize="sm" color={textMuted}>
-                Open entry
+              !event.registrationDeadline && (
+                <Text fontSize="sm" color={textMuted}>
+                  Open entry
+                </Text>
+              )
+            )}
+
+            {event.registrationDeadline && (
+              <Text color={textMuted}>
+                {ribbon === 'closed' ? 'Entries closed on ' : 'Entries close on '}
+                {formatClosingTime(event.registrationDeadline)}
               </Text>
             )}
 

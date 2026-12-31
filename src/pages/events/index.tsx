@@ -46,7 +46,8 @@ interface Event {
   maxSpots: number;
   currentSpots: number;
   status: 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
-  registrationDeadline: Date;
+  /** Closing time set by the organizer, if any. */
+  registrationDeadline: Date | null;
   image?: string | null;
   payfastUrl?: string | null;
   eftInstructions?: string | null;
@@ -92,7 +93,7 @@ function registrationLabel(status: ReturnType<typeof getPublicRegistrationStatus
     case 'full':
       return 'Full';
     case 'closed':
-      return 'Closed';
+      return 'Entries closed';
     default:
       return 'Register';
   }
@@ -123,7 +124,7 @@ export default function Events() {
             const start = toDate(e.startDate) || dateVal;
             const end = toDate(e.endDate) || dateVal;
             const deadline =
-              toDate(e.registrationDeadline || e.deadline || e.date) || dateVal || new Date();
+              toDate(e.registrationDeadline || e.deadline);
 
             return {
               id: String(e.id),
@@ -205,14 +206,21 @@ export default function Events() {
     return { heroEvent: hero, upcomingGrid: grid, pastEvents: past };
   }, [filteredEvents]);
 
+  // Without a closing time, entries stay open until the match starts.
+  const registrationStatus = (event: Event) =>
+    getPublicRegistrationStatus({
+      ...event,
+      registrationDeadline: event.registrationDeadline ?? event.startDate,
+    });
+
   const openRegistration = (event: Event) => {
-    if (getPublicRegistrationStatus(event) === 'open') {
+    if (registrationStatus(event) === 'open') {
       setRegistrationEvent(event);
     }
   };
 
   const cardRegistrationProps = (event: Event) => {
-    const status = getPublicRegistrationStatus(event);
+    const status = registrationStatus(event);
     return {
       registrationOpen: status === 'open',
       registrationLabel: registrationLabel(status),

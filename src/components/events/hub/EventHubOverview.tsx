@@ -1,6 +1,6 @@
 import { Box, Heading, SimpleGrid, Text, VStack } from '@chakra-ui/react';
 import { formatEntryFee } from '@/lib/eventDisciplines';
-import { formatEventDate } from '@/lib/eventDisplay';
+import { formatClosingTime, formatEventDate } from '@/lib/eventDisplay';
 import type { EventHubViewModel } from '@/lib/eventHub/types';
 
 type DetailRow = { label: string; value: string };
@@ -25,8 +25,8 @@ function buildRows(event: EventHubViewModel): DetailRow[] {
   }
   if (event.registrationDeadline) {
     rows.push({
-      label: 'Entry closing',
-      value: formatEventDate(event.registrationDeadline),
+      label: 'Entries close',
+      value: formatClosingTime(event.registrationDeadline),
     });
   }
   if (event.price != null) {
